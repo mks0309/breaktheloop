@@ -1,9 +1,11 @@
 /**
- * Procedural Web Audio soundscape + subtle mobile haptics for BREAK THE LOOP.
- * Zero external audio assets — pure synthesized micro-interactions.
+ * Procedural Web Audio soundscape, Zen ambient noise synthesizer,
+ * and subtle mobile haptics for BREAK THE LOOP.
+ * Zero external audio assets.
  */
 
 let audioCtx = null;
+let ambientNodes = null;
 
 function getContext() {
   if (typeof window === 'undefined') return null;
@@ -158,4 +160,82 @@ export function playComplete(enabled = true) {
     osc.start(t);
     osc.stop(t + 0.6);
   });
+}
+
+/**
+ * Starts a gentle procedural ambient noise bed ('brown' or 'rain') for Zen Focus mode.
+ */
+export function startAmbientBed(mode = 'brown') {
+  stopAmbientBed();
+  if (mode === 'off') return;
+
+  const ctx = getContext();
+  if (!ctx) return;
+
+  const bufferSize = ctx.sampleRate * 3;
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+
+  if (mode === 'brown') {
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i += 1) {
+      const white = Math.random() * 2 - 1;
+      data[i] = (lastOut + 0.02 * white) / 1.02;
+      lastOut = data[i];
+      data[i] *= 2.8;
+    }
+  } else {
+    // Soft rain / pink-tinted noise
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < bufferSize; i += 1) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.95 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.09) * 0.5;
+    }
+  }
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+
+  const filter = ctx.createBiquadFilter();
+  if (mode === 'brown') {
+    filter.type = 'lowpass';
+    filter.frequency.value = 320;
+  } else {
+    filter.type = 'bandpass';
+    filter.frequency.value = 1150;
+    filter.Q.value = 0.65;
+  }
+
+  const gain = ctx.createGain();
+  const now = ctx.currentTime;
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(mode === 'brown' ? 0.09 : 0.045, now + 0.6);
+
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  source.start(now);
+
+  ambientNodes = { source, gain, ctx };
+}
+
+export function stopAmbientBed() {
+  if (!ambientNodes) return;
+  const { source, gain, ctx } = ambientNodes;
+  ambientNodes = null;
+  try {
+    const now = ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+    source.stop(now + 0.28);
+  } catch {
+    // Ignore already-stopped nodes
+  }
 }

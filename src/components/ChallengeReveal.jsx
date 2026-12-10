@@ -9,18 +9,27 @@ import {
   Maximize2,
   Minimize2,
   RefreshCw,
+  Send,
   Share2,
   Sparkles,
   Tag,
   TrendingUp,
   ArrowLeft,
   CalendarCheck,
+  Waves,
 } from 'lucide-react';
 import ComfortZoneMeter from './ComfortZoneMeter';
 import ScrambleText from './ScrambleText';
+import { startAmbientBed, stopAmbientBed } from '../utils/sound';
 
 const HOLD_MS = 620;
 const IGNITION_SECONDS = 120;
+const SHIFT_TAGS = ['HARD TO START', 'GLAD I DID IT', 'ELECTRIC'];
+const AMBIENT_MODES = [
+  { id: 'off', label: 'SILENCE' },
+  { id: 'brown', label: 'BROWN NOISE' },
+  { id: 'rain', label: 'SOFT RAIN' },
+];
 
 export default function ChallengeReveal({
   activity,
@@ -31,18 +40,19 @@ export default function ChallengeReveal({
   onNotToday,
   onMakeHarder,
   onShare,
+  onDareFriend,
   onDownloadPoster,
   onBackHome,
 }) {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [reflection, setReflection] = useState('');
+  const [shiftTag, setShiftTag] = useState('');
   const [zenMode, setZenMode] = useState(false);
+  const [ambientMode, setAmbientMode] = useState('off');
 
-  // 2-Minute Ignition countdown inside Zen Focus Mode
   const [ignitionRemaining, setIgnitionRemaining] = useState(null);
   const [ignitionCrossed, setIgnitionCrossed] = useState(false);
 
-  // Hold-to-Commit Pact state (supports both press-and-hold & quick click)
   const [holdPct, setHoldPct] = useState(0);
   const holdRafRef = useRef(null);
   const holdStartRef = useRef(0);
@@ -51,11 +61,22 @@ export default function ChallengeReveal({
   useEffect(() => {
     setElapsedSec(0);
     setReflection('');
+    setShiftTag('');
     setZenMode(false);
+    setAmbientMode('off');
+    stopAmbientBed();
     setIgnitionRemaining(null);
     setIgnitionCrossed(false);
     setHoldPct(0);
   }, [activity?.id]);
+
+  useEffect(() => {
+    if (!zenMode) {
+      stopAmbientBed();
+      setAmbientMode('off');
+    }
+    return () => stopAmbientBed();
+  }, [zenMode]);
 
   useEffect(() => {
     if (!isAccepted || isCompletedJustNow) {
@@ -79,6 +100,7 @@ export default function ChallengeReveal({
   useEffect(() => {
     return () => {
       if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
+      stopAmbientBed();
     };
   }, []);
 
@@ -88,6 +110,12 @@ export default function ChallengeReveal({
     const mins = Math.floor(sec / 60);
     const rem = sec % 60;
     return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  };
+
+  const handleAmbientChange = (modeId) => {
+    setAmbientMode(modeId);
+    if (modeId === 'off') stopAmbientBed();
+    else startAmbientBed(modeId);
   };
 
   const startHold = () => {
@@ -115,7 +143,6 @@ export default function ChallengeReveal({
     }
     const elapsed = performance.now() - holdStartRef.current;
     setHoldPct(0);
-    // Keep normal quick click/tap effortless & accessible while rewarding deliberate hold
     if (triggerQuickClick && !holdLockedRef.current && elapsed < 260) {
       onAccept();
     }
@@ -123,7 +150,7 @@ export default function ChallengeReveal({
 
   const isMaxDifficulty = activity.difficulty === 'bold';
 
-  // Full-Screen Distraction-Free Zen Active Mission View (+ 2-Minute Ignition)
+  // Full-Screen Distraction-Free Zen Active Mission View (+ 2:00 Ignition + Procedural Ambient Bed)
   if (zenMode && isAccepted && !isCompletedJustNow) {
     const isIgniting = ignitionRemaining !== null;
     const ignitionProgress = isIgniting
@@ -148,7 +175,29 @@ export default function ChallengeReveal({
           EXIT FOCUS
         </button>
 
-        <div className="max-w-2xl w-full space-y-7">
+        {/* Procedural Ambient Focus Bed Switcher */}
+        <div className="fixed top-7 left-6 sm:left-10 flex items-center gap-1.5">
+          <Waves className="w-3.5 h-3.5 text-ink-faint mr-1 hidden sm:block" />
+          {AMBIENT_MODES.map((m) => {
+            const active = ambientMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => handleAmbientChange(m.id)}
+                className={`px-2.5 py-1 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase transition-colors ${
+                  active
+                    ? 'bg-lime-electric text-obsidian font-semibold'
+                    : 'text-ink-faint hover:text-ink-primary'
+                }`}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="max-w-2xl w-full space-y-6">
           <div className="inline-flex items-center gap-2.5 font-mono text-[11px] tracking-[0.22em] uppercase text-lime-electric">
             <span className="w-2 h-2 rounded-full bg-lime-electric animate-pulse" />
             {isIgniting
@@ -158,7 +207,6 @@ export default function ChallengeReveal({
                 : `ACTIVE MISSION · ${activity.category}`}
           </div>
 
-          {/* Giant Monospace Clock (Ignition Countdown or Open Elapsed) */}
           <div>
             <div className="font-mono text-6xl sm:text-8xl font-light tracking-tight text-ink-primary tabular-nums">
               {isIgniting ? formatTimer(ignitionRemaining) : formatTimer(elapsedSec)}
@@ -178,7 +226,6 @@ export default function ChallengeReveal({
             {activity.mission}
           </p>
 
-          {/* 2-Minute Ignition Toggle */}
           {!isIgniting && !ignitionCrossed && (
             <div>
               <button
@@ -192,7 +239,28 @@ export default function ChallengeReveal({
             </div>
           )}
 
-          <div className="max-w-md mx-auto pt-1">
+          {/* Before-vs-After Shift Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {SHIFT_TAGS.map((tag) => {
+              const active = shiftTag === tag;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => setShiftTag(active ? '' : tag)}
+                  className={`px-3 py-1 rounded-full font-mono text-[10px] tracking-[0.14em] uppercase transition-colors ${
+                    active
+                      ? 'bg-lime-electric/15 text-lime-electric border border-lime-electric/50'
+                      : 'border border-white/10 text-ink-faint hover:text-ink-muted'
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="max-w-md mx-auto">
             <input
               type="text"
               maxLength={180}
@@ -208,7 +276,7 @@ export default function ChallengeReveal({
               type="button"
               onClick={() => {
                 setZenMode(false);
-                onComplete(reflection);
+                onComplete(reflection, shiftTag);
               }}
               className="cta-sheen inline-flex items-center justify-center gap-2.5 px-9 py-4 rounded-full bg-lime-electric text-obsidian font-mono text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase hover:bg-white transition-all active:scale-[0.98]"
             >
@@ -273,14 +341,21 @@ export default function ChallengeReveal({
             ? 'LOOP BROKEN'
             : isAccepted
               ? 'MISSION ACCEPTED'
-              : activity.isDailyOfficial
-                ? "TODAY'S OFFICIAL CHALLENGE"
-                : "TODAY'S CHALLENGE"}
+              : activity.isDaredByFriend
+                ? "YOU'VE BEEN DARED TO BREAK THE LOOP"
+                : activity.isDailyOfficial
+                  ? "TODAY'S OFFICIAL CHALLENGE"
+                  : "TODAY'S CHALLENGE"}
         </span>
         {activity.isDailyOfficial && !isCompletedJustNow && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-lime-electric/12 text-lime-electric font-mono text-[10px] tracking-[0.14em] uppercase">
             <CalendarCheck className="w-3 h-3" />
             GLOBAL DAILY
+          </span>
+        )}
+        {activity.seededWord && !isCompletedJustNow && (
+          <span className="px-2 py-0.5 rounded-full bg-lime-electric/12 text-lime-electric font-mono text-[10px] tracking-[0.14em] uppercase">
+            FROM: {activity.seededWord}
           </span>
         )}
         {activity.isCustom && (
@@ -384,7 +459,7 @@ export default function ChallengeReveal({
                   Challenge logged. Loop broken.
                 </p>
                 <p className="font-sans text-sm text-ink-muted mt-0.5">
-                  You chose action over autopilot. Save your poster card or pull another one.
+                  Save your poster card, dare a friend to try this exact mission, or pull another.
                 </p>
               </div>
             </div>
@@ -396,6 +471,15 @@ export default function ChallengeReveal({
                 className="px-4 py-2.5 rounded-full bg-lime-electric text-obsidian font-mono text-xs font-semibold tracking-[0.14em] uppercase hover:bg-white transition-colors"
               >
                 ANOTHER ONE
+              </button>
+              <button
+                type="button"
+                onClick={onDareFriend}
+                aria-label="Send dare link to a friend"
+                title="Dare a Friend (Copy Link)"
+                className="p-2.5 rounded-full border border-white/15 text-ink-primary hover:border-lime-electric hover:text-lime-electric transition-colors"
+              >
+                <Send className="w-4 h-4" />
               </button>
               <button
                 type="button"
@@ -449,7 +533,7 @@ export default function ChallengeReveal({
                   <button
                     type="button"
                     onClick={() => setZenMode(true)}
-                    title="Enter distraction-free Zen Focus & 2:00 Ignition mode"
+                    title="Enter distraction-free Zen Focus, 2:00 Ignition & ambient sound"
                     className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full border border-white/15 text-ink-muted hover:text-ink-primary hover:border-white/40 font-mono text-[11px] tracking-[0.14em] uppercase transition-colors"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
@@ -458,7 +542,7 @@ export default function ChallengeReveal({
 
                   <button
                     type="button"
-                    onClick={() => onComplete(reflection)}
+                    onClick={() => onComplete(reflection, shiftTag)}
                     className="cta-sheen inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-lime-electric text-obsidian font-mono text-xs font-semibold tracking-[0.15em] uppercase hover:bg-white transition-all active:scale-[0.98]"
                   >
                     <Check className="w-4 h-4 stroke-[2.5]" />
@@ -467,8 +551,28 @@ export default function ChallengeReveal({
                 </div>
               </div>
 
-              {/* Optional 1-Line Reflection */}
-              <div className="pt-3 border-t border-white/[0.07]">
+              {/* Before-vs-After Shift Tags + Optional 1-Line Reflection */}
+              <div className="pt-3 border-t border-white/[0.07] space-y-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {SHIFT_TAGS.map((tag) => {
+                    const active = shiftTag === tag;
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setShiftTag(active ? '' : tag)}
+                        className={`px-2.5 py-1 rounded-full font-mono text-[10px] tracking-[0.12em] uppercase transition-colors ${
+                          active
+                            ? 'bg-lime-electric/15 text-lime-electric border border-lime-electric/50'
+                            : 'border border-white/10 text-ink-faint hover:text-ink-muted'
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <label htmlFor="reflection-input" className="sr-only">
                   One-line reflection (optional)
                 </label>
@@ -494,20 +598,31 @@ export default function ChallengeReveal({
                 SWAP CHALLENGE
               </button>
 
-              <div className="flex items-center gap-5">
+              <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+                {!activity.isCustom && (
+                  <button
+                    type="button"
+                    onClick={onDareFriend}
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    DARE A FRIEND
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={onDownloadPoster}
-                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  SAVE POSTER
+                  POSTER
                 </button>
 
                 <button
                   type="button"
                   onClick={onShare}
-                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   SHARE
@@ -524,7 +639,6 @@ export default function ChallengeReveal({
             className="space-y-5"
           >
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              {/* Hold-to-Commit Pact Button (also responds to quick click/Enter) */}
               <button
                 type="button"
                 onPointerDown={startHold}
@@ -578,23 +692,34 @@ export default function ChallengeReveal({
                 HOLD OR PRESS [A] ACCEPT · [R] SWAP · [H] HARDER
               </span>
 
-              <div className="flex items-center gap-5 ml-auto">
+              <div className="flex flex-wrap items-center gap-4 sm:gap-5 ml-auto">
+                {!activity.isCustom && (
+                  <button
+                    type="button"
+                    onClick={onDareFriend}
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    DARE A FRIEND
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={onDownloadPoster}
-                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  SAVE POSTER
+                  POSTER
                 </button>
 
                 <button
                   type="button"
                   onClick={onShare}
-                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                  className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  SHARE CHALLENGE
+                  SHARE
                 </button>
               </div>
             </div>

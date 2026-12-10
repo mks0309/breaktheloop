@@ -146,7 +146,7 @@ export function useProgress() {
     }));
   }, []);
 
-  const completeChallenge = useCallback((activity, reflection = '') => {
+  const completeChallenge = useCallback((activity, reflection = '', shiftTag = '') => {
     const now = new Date();
     const cleanedReflection = typeof reflection === 'string' ? reflection.trim().slice(0, 180) : '';
     const entry = {
@@ -159,6 +159,7 @@ export function useProgress() {
       keywords: activity.keywords,
       estimatedMinutes: activity.estimatedMinutes,
       reflection: cleanedReflection,
+      shiftTag: shiftTag || '',
       completedAt: now.toISOString(),
       dateKey: getLocalDateKey(now),
     };

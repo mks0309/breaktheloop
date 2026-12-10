@@ -13,11 +13,14 @@ import StudioCursor from './components/StudioCursor';
 import MagneticButton from './components/MagneticButton';
 import {
   CATEGORIES,
+  ENERGY_STATES,
   TIME_WINDOWS,
+  getActivityById,
   getCircadianContext,
   getDailyOfficialChallenge,
   getNextDifficulty,
   pickActivity,
+  pickActivityByWord,
 } from './data/activities';
 import { getDailyQuote } from './data/quotes';
 import { STUDIO_ACCENTS, useProgress } from './hooks/useProgress';
@@ -45,6 +48,7 @@ export default function App() {
   const [difficulty, setDifficulty] = useState('moderate');
   const [category, setCategory] = useState('Random');
   const [timeWindow, setTimeWindow] = useState('any');
+  const [energyState, setEnergyState] = useState('any');
   const [showFilters, setShowFilters] = useState(false);
 
   const [currentActivity, setCurrentActivity] = useState(null);
@@ -79,23 +83,69 @@ export default function App() {
     timersRef.current.push(id);
   }, []);
 
+  // Open direct "?dare=<id>" links from friends automatically
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const dareId = params.get('dare');
+    if (!dareId) return;
+
+    const found = getActivityById(dareId);
+    if (!found) return;
+
+    setCurrentActivity({ ...found, isDaredByFriend: true });
+    setCompletedJustNow(false);
+    setPhase('emerging');
+
+    const t = setTimeout(() => {
+      setPhase('revealed');
+    }, 1050);
+    timersRef.current.push(t);
+
+    // Clean URL so refreshing doesn't re-trigger the dare screen
+    try {
+      window.history.replaceState({}, '', window.location.pathname);
+    } catch {
+      // Ignore history errors
+    }
+  }, []);
+
   const triggerChallengeSequence = useCallback(
-    ({ overrideCategory, overrideDifficulty, overrideTime, surprise = false, dailyOfficial = false } = {}) => {
+    ({
+      overrideCategory,
+      overrideDifficulty,
+      overrideTime,
+      overrideEnergy,
+      seededWord,
+      surprise = false,
+      dailyOfficial = false,
+    } = {}) => {
       clearTimers();
 
-      const chosen = dailyOfficial
-        ? getDailyOfficialChallenge()
-        : pickActivity({
-            category: overrideCategory ?? category,
-            difficulty: overrideDifficulty ?? difficulty,
-            timeWindow: overrideTime ?? timeWindow,
-            excludeIds: [
-              ...progress.seenIds,
-              ...(currentActivity ? [currentActivity.id] : []),
-            ],
-            customActivities: progress.customActivities,
-            surprise,
-          });
+      const excludeIds = [
+        ...progress.seenIds,
+        ...(currentActivity ? [currentActivity.id] : []),
+      ];
+
+      let chosen;
+      if (dailyOfficial) {
+        chosen = getDailyOfficialChallenge();
+      } else if (seededWord) {
+        chosen = pickActivityByWord(seededWord, {
+          excludeIds,
+          customActivities: progress.customActivities,
+        });
+      } else {
+        chosen = pickActivity({
+          category: overrideCategory ?? category,
+          difficulty: overrideDifficulty ?? difficulty,
+          timeWindow: overrideTime ?? timeWindow,
+          energyState: overrideEnergy ?? energyState,
+          excludeIds,
+          customActivities: progress.customActivities,
+          surprise,
+        });
+      }
 
       progress.markSeen(chosen.id);
       setCurrentActivity(chosen);
@@ -114,7 +164,7 @@ export default function App() {
 
       timersRef.current.push(t1, t2);
     },
-    [category, difficulty, timeWindow, currentActivity, progress, clearTimers, soundEnabled]
+    [category, difficulty, timeWindow, energyState, currentActivity, progress, clearTimers, soundEnabled]
   );
 
   const handleGoHome = useCallback(() => {
@@ -141,9 +191,9 @@ export default function App() {
   }, [currentActivity, progress, showToast, soundEnabled]);
 
   const handleComplete = useCallback(
-    (reflection = '') => {
+    (reflection = '', shiftTag = '') => {
       if (!currentActivity) return;
-      progress.completeChallenge(currentActivity, reflection);
+      progress.completeChallenge(currentActivity, reflection, shiftTag);
       setCompletedJustNow(true);
       playComplete(soundEnabled);
       showToast('Challenge completed! Streak updated.');
@@ -155,10 +205,12 @@ export default function App() {
     const currentDiff = currentActivity?.difficulty || difficulty;
     const upgraded = getNextDifficulty(currentDiff);
     setDifficulty(upgraded);
+    setEnergyState('any');
     triggerChallengeSequence({
       overrideDifficulty: upgraded,
       overrideCategory: category,
       overrideTime: timeWindow,
+      overrideEnergy: 'any',
       surprise: false,
     });
   }, [currentActivity, difficulty, category, timeWindow, triggerChallengeSequence]);
@@ -167,15 +219,45 @@ export default function App() {
     (blindCategory) => {
       setIsProgressOpen(false);
       setCategory(blindCategory);
+      setEnergyState('any');
       triggerChallengeSequence({
         overrideCategory: blindCategory,
         overrideDifficulty: difficulty,
         overrideTime: timeWindow,
+        overrideEnergy: 'any',
         surprise: false,
       });
     },
     [difficulty, timeWindow, triggerChallengeSequence]
   );
+
+  const handleDareFriend = useCallback(async () => {
+    if (!currentActivity || currentActivity.isCustom) return;
+    playMicroClick(soundEnabled);
+    const dareUrl = `${window.location.origin}${window.location.pathname}?dare=${encodeURIComponent(currentActivity.id)}`;
+    const dareText = `I dare you to BREAK THE LOOP today — "${currentActivity.headline}"\n${dareUrl}`;
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'I Dare You — BREAK THE LOOP',
+          text: `I dare you to try today's comfort-zone challenge: "${currentActivity.headline}"`,
+          url: dareUrl,
+        });
+        showToast('Dare sent.');
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(dareText);
+      showToast('Dare link copied — send it to a friend.');
+    } catch {
+      showToast('Could not copy dare link.');
+    }
+  }, [currentActivity, soundEnabled, showToast]);
 
   const handleShare = useCallback(async () => {
     if (!currentActivity) return;
@@ -276,8 +358,13 @@ export default function App() {
   ]);
 
   const activeTimeLabel = TIME_WINDOWS.find((t) => t.id === timeWindow)?.label || 'ANY TIME';
+  const activeEnergyLabel = ENERGY_STATES.find((e) => e.id === energyState)?.label || 'ANY STATE';
   const hasCustomFilter =
-    showFilters || category !== 'Random' || difficulty !== 'moderate' || timeWindow !== 'any';
+    showFilters ||
+    category !== 'Random' ||
+    difficulty !== 'moderate' ||
+    timeWindow !== 'any' ||
+    energyState !== 'any';
 
   return (
     <div className="relative min-h-[100dvh] bg-obsidian text-ink-primary overflow-hidden">
@@ -287,8 +374,11 @@ export default function App() {
       {/* Desktop Studio Cursor */}
       <StudioCursor />
 
-      {/* Signature Floating Kinetic Words Layer */}
-      <FloatingWords phase={phase} />
+      {/* Signature Playable Floating Kinetic Words Layer */}
+      <FloatingWords
+        phase={phase}
+        onSelectWord={(word) => triggerChallengeSequence({ seededWord: word })}
+      />
 
       {/* Atmospheric Vignette + Architectural Swiss Framing + 1px Year Line + Lazy Spotlight + Grain */}
       <div className="ambient-vignette" aria-hidden="true" />
@@ -319,7 +409,7 @@ export default function App() {
       />
 
       {/* Main Interactive Stage */}
-      <main className="relative z-20 min-h-[100dvh] flex flex-col">
+      <main className="relative z-20 min-h-[100dvh] flex flex-col pointer-events-none">
         <AnimatePresence mode="wait">
           {/* ==================== IDLE HOMEPAGE ==================== */}
           {phase === 'idle' && (
@@ -382,7 +472,7 @@ export default function App() {
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.34, duration: 0.6 }}
-                className="mt-9 sm:mt-11 flex flex-col items-center gap-4"
+                className="pointer-events-auto mt-9 sm:mt-11 flex flex-col items-center gap-4"
               >
                 <MagneticButton
                   type="button"
@@ -435,14 +525,17 @@ export default function App() {
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" />
                     <span>
-                      {difficulty.toUpperCase()} / {category.toUpperCase()}
+                      {energyState !== 'any'
+                        ? activeEnergyLabel
+                        : difficulty.toUpperCase()}{' '}
+                      / {category.toUpperCase()}
                       {timeWindow !== 'any' ? ` / ${activeTimeLabel}` : ''}
                     </span>
                   </button>
                 </div>
               </motion.div>
 
-              {/* Expandable Minimalist Difficulty + Time + Category Controls */}
+              {/* Expandable Minimalist Current-State + Difficulty + Time + Category Controls */}
               <AnimatePresence>
                 {showFilters && (
                   <motion.div
@@ -450,9 +543,38 @@ export default function App() {
                     animate={{ opacity: 1, y: 0, height: 'auto' }}
                     exit={{ opacity: 0, y: -8, height: 0 }}
                     transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                    className="overflow-hidden w-full max-w-xl mt-6"
+                    className="pointer-events-auto overflow-hidden w-full max-w-xl mt-6"
                   >
                     <div className="p-5 rounded-2xl bg-[#0D0D11]/88 border border-white/[0.08] backdrop-blur-md space-y-5">
+                      {/* Current State Selector */}
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
+                          HOW DO YOU FEEL RIGHT NOW?
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-1.5">
+                          {ENERGY_STATES.map((st) => {
+                            const active = st.id === energyState;
+                            return (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => {
+                                  playMicroClick(soundEnabled);
+                                  setEnergyState(st.id);
+                                }}
+                                className={`px-3 py-1.5 rounded-full font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase transition-all ${
+                                  active
+                                    ? 'bg-lime-electric text-obsidian font-semibold'
+                                    : 'bg-white/[0.03] text-ink-muted hover:text-ink-primary hover:bg-white/[0.08]'
+                                }`}
+                              >
+                                {st.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
                       <div>
                         <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
                           COMFORT ZONE METER
@@ -461,6 +583,7 @@ export default function App() {
                           difficulty={difficulty}
                           onChange={(val) => {
                             playMicroClick(soundEnabled);
+                            setEnergyState('any');
                             setDifficulty(val);
                           }}
                           interactive
@@ -564,7 +687,6 @@ export default function App() {
               className="relative flex-1 flex flex-col items-center justify-center px-6 text-center pointer-events-none"
               aria-live="polite"
             >
-              {/* Animated SVG Constellation Hairline */}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 600 80"
@@ -594,7 +716,12 @@ export default function App() {
                       fill="var(--accent)"
                       initial={{ scale: 0, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      transition={{ delay: i * 0.12 + 0.1, type: 'spring', stiffness: 400, damping: 20 }}
+                      transition={{
+                        delay: i * 0.12 + 0.1,
+                        type: 'spring',
+                        stiffness: 400,
+                        damping: 20,
+                      }}
                     />
                   );
                 })}
@@ -636,24 +763,27 @@ export default function App() {
 
           {/* ==================== PHASE 3: ACTIVITY REVEAL ==================== */}
           {phase === 'revealed' && currentActivity && (
-            <ChallengeReveal
-              key={`reveal-${currentActivity.id}`}
-              activity={currentActivity}
-              isAccepted={isCurrentAccepted}
-              isCompletedJustNow={completedJustNow}
-              onAccept={handleAccept}
-              onComplete={handleComplete}
-              onNotToday={() => triggerChallengeSequence({ surprise: false })}
-              onMakeHarder={handleMakeHarder}
-              onShare={handleShare}
-              onDownloadPoster={handleDownloadPoster}
-              onBackHome={handleGoHome}
-            />
+            <div className="pointer-events-auto">
+              <ChallengeReveal
+                key={`reveal-${currentActivity.id}`}
+                activity={currentActivity}
+                isAccepted={isCurrentAccepted}
+                isCompletedJustNow={completedJustNow}
+                onAccept={handleAccept}
+                onComplete={handleComplete}
+                onNotToday={() => triggerChallengeSequence({ surprise: false })}
+                onMakeHarder={handleMakeHarder}
+                onShare={handleShare}
+                onDareFriend={handleDareFriend}
+                onDownloadPoster={handleDownloadPoster}
+                onBackHome={handleGoHome}
+              />
+            </div>
           )}
         </AnimatePresence>
       </main>
 
-      {/* Minimalist Fixed Bottom Bar: Tagline + Daily Quote + Day Index + 3-Dot Accent Swatch */}
+      {/* Minimalist Fixed Bottom Bar */}
       <AnimatePresence>
         {phase === 'idle' && (
           <motion.footer

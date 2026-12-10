@@ -63,7 +63,7 @@ function createWordConfigs(words, width, height) {
   });
 }
 
-export default function FloatingWords({ phase }) {
+export default function FloatingWords({ phase, onSelectWord }) {
   const containerRef = useRef(null);
   const wordElsRef = useRef([]);
   const stateRef = useRef([]);
@@ -154,7 +154,6 @@ export default function FloatingWords({ phase }) {
       const cy = height / 2;
       const chaosElapsed = now - chaosStartRef.current;
 
-      // Find the single closest word to cursor during idle for crisp hover focus
       let nearestIdx = -1;
       let nearestDist = 185;
       if (pointer.active && currentPhase === 'idle' && !prefersReduced) {
@@ -215,8 +214,9 @@ export default function FloatingWords({ phase }) {
               const mDist = Math.hypot(mdx, mdy);
               const radius = 210;
               if (mDist < radius && mDist > 1) {
+                // Keep the focused word gently steady so it is effortless to click
                 const force =
-                  Math.pow(1 - mDist / radius, 2) * (isFocused ? 1.05 : 2.35) * w.depth;
+                  Math.pow(1 - mDist / radius, 2) * (isFocused ? 0.35 : 2.35) * w.depth;
                 w.vx += (mdx / mDist) * force;
                 w.vy += (mdy / mDist) * force;
               }
@@ -229,7 +229,7 @@ export default function FloatingWords({ phase }) {
             w.rotation += w.vr;
             w.rotation *= 0.992;
 
-            const targetScale = isFocused ? 1.08 : 1;
+            const targetScale = isFocused ? 1.1 : 1;
             w.scale += (targetScale - w.scale) * 0.09;
 
             if (w.x < -pad) w.x = width + pad * 0.7;
@@ -240,7 +240,7 @@ export default function FloatingWords({ phase }) {
             const targetOp =
               currentPhase === 'idle'
                 ? isFocused
-                  ? Math.min(0.62, w.baseOpacity + 0.34)
+                  ? Math.min(0.72, w.baseOpacity + 0.42)
                   : w.baseOpacity
                 : currentPhase === 'emerging'
                   ? w.baseOpacity * 0.22
@@ -297,23 +297,31 @@ export default function FloatingWords({ phase }) {
     });
   }, [wordsList]);
 
+  const interactive = phase === 'idle' && Boolean(onSelectWord);
+
   return (
     <div
       ref={containerRef}
-      aria-hidden="true"
-      className="fixed inset-0 z-0 overflow-hidden pointer-events-none"
+      className="fixed inset-0 z-10 overflow-hidden pointer-events-none"
     >
       {wordsList.map((word, index) => (
-        <span
+        <button
           key={`${word}-${index}`}
+          type="button"
+          tabIndex={-1}
+          disabled={!interactive}
+          onClick={() => interactive && onSelectWord(word)}
+          title={interactive ? `Pull a challenge around "${word}"` : undefined}
           ref={(el) => {
             wordElsRef.current[index] = el;
           }}
           style={staticStyles[index]}
-          className="kinetic-word fixed top-0 left-0 font-display uppercase whitespace-nowrap leading-none transition-colors duration-300"
+          className={`kinetic-word fixed top-0 left-0 font-display uppercase whitespace-nowrap leading-none transition-colors duration-300 bg-transparent border-0 p-1 focus:outline-none ${
+            interactive ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'
+          }`}
         >
           {word}
-        </span>
+        </button>
       ))}
     </div>
   );
