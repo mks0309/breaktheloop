@@ -1,15 +1,31 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Shuffle, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { CalendarCheck, Shuffle, SlidersHorizontal, Sparkles } from 'lucide-react';
 import FloatingWords from './components/FloatingWords';
 import Navbar from './components/Navbar';
 import ComfortZoneMeter from './components/ComfortZoneMeter';
 import ChallengeReveal from './components/ChallengeReveal';
 import ProgressDrawer from './components/ProgressDrawer';
 import AboutModal from './components/AboutModal';
-import { CATEGORIES, getNextDifficulty, pickActivity } from './data/activities';
+import StudioCursor from './components/StudioCursor';
+import MagneticButton from './components/MagneticButton';
+import {
+  CATEGORIES,
+  TIME_WINDOWS,
+  getDailyOfficialChallenge,
+  getNextDifficulty,
+  pickActivity,
+} from './data/activities';
 import { getDailyQuote } from './data/quotes';
 import { useProgress } from './hooks/useProgress';
+import {
+  playAccept,
+  playChaosSequence,
+  playComplete,
+  playEmerge,
+  playMicroClick,
+} from './utils/sound';
+import { downloadStoryCard } from './utils/storyCard';
 
 /**
  * Phases of the core signature interaction:
@@ -22,6 +38,7 @@ export default function App() {
   const [phase, setPhase] = useState('idle');
   const [difficulty, setDifficulty] = useState('moderate');
   const [category, setCategory] = useState('Random');
+  const [timeWindow, setTimeWindow] = useState('any');
   const [showFilters, setShowFilters] = useState(false);
 
   const [currentActivity, setCurrentActivity] = useState(null);
@@ -35,6 +52,7 @@ export default function App() {
   const dailyQuote = useMemo(() => getDailyQuote(), []);
 
   const progress = useProgress();
+  const { soundEnabled } = progress;
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => clearTimeout(id));
@@ -54,70 +72,76 @@ export default function App() {
   }, []);
 
   const triggerChallengeSequence = useCallback(
-    ({ overrideCategory, overrideDifficulty, surprise = false } = {}) => {
+    ({ overrideCategory, overrideDifficulty, overrideTime, surprise = false, dailyOfficial = false } = {}) => {
       clearTimers();
 
-      const nextCategory = overrideCategory ?? category;
-      const nextDifficulty = overrideDifficulty ?? difficulty;
-
-      const excludeIds = [
-        ...progress.seenIds,
-        ...(currentActivity ? [currentActivity.id] : []),
-      ];
-
-      const chosen = pickActivity({
-        category: nextCategory,
-        difficulty: nextDifficulty,
-        excludeIds,
-        surprise,
-      });
+      const chosen = dailyOfficial
+        ? getDailyOfficialChallenge()
+        : pickActivity({
+            category: overrideCategory ?? category,
+            difficulty: overrideDifficulty ?? difficulty,
+            timeWindow: overrideTime ?? timeWindow,
+            excludeIds: [
+              ...progress.seenIds,
+              ...(currentActivity ? [currentActivity.id] : []),
+            ],
+            customActivities: progress.customActivities,
+            surprise,
+          });
 
       progress.markSeen(chosen.id);
       setCurrentActivity(chosen);
       setCompletedJustNow(false);
       setPhase('chaos');
+      playChaosSequence(soundEnabled);
 
-      // After 1.35s of kinetic chaos, emerge the 3-5 selected keywords
       const t1 = setTimeout(() => {
         setPhase('emerging');
+        playEmerge(soundEnabled);
       }, 1350);
 
-      // After 0.95s of keyword spotlight, transform into full Activity Reveal
       const t2 = setTimeout(() => {
         setPhase('revealed');
       }, 2300);
 
       timersRef.current.push(t1, t2);
     },
-    [category, difficulty, currentActivity, progress, clearTimers]
+    [category, difficulty, timeWindow, currentActivity, progress, clearTimers, soundEnabled]
   );
 
   const handleGoHome = useCallback(() => {
     clearTimers();
+    playMicroClick(soundEnabled);
     setPhase('idle');
     setCompletedJustNow(false);
-  }, [clearTimers]);
+  }, [clearTimers, soundEnabled]);
 
   const handleViewActive = useCallback(() => {
     if (!progress.activeChallenge) return;
     clearTimers();
+    playMicroClick(soundEnabled);
     setCurrentActivity(progress.activeChallenge);
     setCompletedJustNow(false);
     setPhase('revealed');
-  }, [progress.activeChallenge, clearTimers]);
+  }, [progress.activeChallenge, clearTimers, soundEnabled]);
 
   const handleAccept = useCallback(() => {
     if (!currentActivity) return;
     progress.acceptChallenge(currentActivity);
+    playAccept(soundEnabled);
     showToast("You're in. Go break the loop.");
-  }, [currentActivity, progress, showToast]);
+  }, [currentActivity, progress, showToast, soundEnabled]);
 
-  const handleComplete = useCallback(() => {
-    if (!currentActivity) return;
-    progress.completeChallenge(currentActivity);
-    setCompletedJustNow(true);
-    showToast('Challenge completed! Streak updated.');
-  }, [currentActivity, progress, showToast]);
+  const handleComplete = useCallback(
+    (reflection = '') => {
+      if (!currentActivity) return;
+      progress.completeChallenge(currentActivity, reflection);
+      setCompletedJustNow(true);
+      playComplete(soundEnabled);
+      showToast('Challenge completed! Streak updated.');
+    },
+    [currentActivity, progress, showToast, soundEnabled]
+  );
 
   const handleMakeHarder = useCallback(() => {
     const currentDiff = currentActivity?.difficulty || difficulty;
@@ -126,9 +150,10 @@ export default function App() {
     triggerChallengeSequence({
       overrideDifficulty: upgraded,
       overrideCategory: category,
+      overrideTime: timeWindow,
       surprise: false,
     });
-  }, [currentActivity, difficulty, category, triggerChallengeSequence]);
+  }, [currentActivity, difficulty, category, timeWindow, triggerChallengeSequence]);
 
   const handleShare = useCallback(async () => {
     if (!currentActivity) return;
@@ -156,13 +181,80 @@ export default function App() {
     }
   }, [currentActivity, showToast]);
 
+  const handleDownloadPoster = useCallback(async () => {
+    if (!currentActivity) return;
+    playMicroClick(soundEnabled);
+    const ok = await downloadStoryCard(currentActivity, {
+      completed: completedJustNow,
+      streak: progress.currentStreak,
+    });
+    if (ok) {
+      showToast('Story poster PNG saved.');
+    } else {
+      showToast('Could not generate poster.');
+    }
+  }, [currentActivity, completedJustNow, progress.currentStreak, showToast, soundEnabled]);
+
   const isCurrentAccepted =
     Boolean(currentActivity) &&
     Boolean(progress.activeChallenge) &&
     progress.activeChallenge.id === currentActivity.id;
 
+  // Keyboard-First Shortcuts (disabled while typing in inputs/textareas)
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.metaKey || e.ctrlKey) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (isProgressOpen) setIsProgressOpen(false);
+        else if (isAboutOpen) setIsAboutOpen(false);
+        else if (phase === 'revealed') handleGoHome();
+        return;
+      }
+
+      if (isProgressOpen || isAboutOpen) return;
+
+      if (phase === 'idle' && e.code === 'Space') {
+        e.preventDefault();
+        triggerChallengeSequence({ surprise: false });
+      } else if (phase === 'revealed' && !completedJustNow) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'a' && !isCurrentAccepted) {
+          handleAccept();
+        } else if (lower === 'r') {
+          triggerChallengeSequence({ surprise: false });
+        } else if (lower === 'h' && !isCurrentAccepted) {
+          handleMakeHarder();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    phase,
+    isProgressOpen,
+    isAboutOpen,
+    isCurrentAccepted,
+    completedJustNow,
+    handleGoHome,
+    handleAccept,
+    handleMakeHarder,
+    triggerChallengeSequence,
+  ]);
+
+  const activeTimeLabel = TIME_WINDOWS.find((t) => t.id === timeWindow)?.label || 'ANY TIME';
+  const hasCustomFilter =
+    showFilters || category !== 'Random' || difficulty !== 'moderate' || timeWindow !== 'any';
+
   return (
     <div className="relative min-h-[100dvh] bg-obsidian text-ink-primary overflow-hidden">
+      {/* Desktop Studio Cursor */}
+      <StudioCursor />
+
       {/* Signature Floating Kinetic Words Layer */}
       <FloatingWords phase={phase} />
 
@@ -173,11 +265,24 @@ export default function App() {
       {/* Minimalist Top Navigation */}
       <Navbar
         onGoHome={handleGoHome}
-        onOpenAbout={() => setIsAboutOpen(true)}
-        onOpenProgress={() => setIsProgressOpen(true)}
+        onOpenAbout={() => {
+          playMicroClick(soundEnabled);
+          setIsAboutOpen(true);
+        }}
+        onOpenProgress={() => {
+          playMicroClick(soundEnabled);
+          setIsProgressOpen(true);
+        }}
         currentStreak={progress.currentStreak}
         hasActiveChallenge={Boolean(progress.activeChallenge)}
         onViewActive={handleViewActive}
+        soundEnabled={soundEnabled}
+        onToggleSound={() => {
+          const next = !soundEnabled;
+          progress.toggleSound();
+          if (next) playMicroClick(true);
+          showToast(next ? 'Sound on.' : 'Sound muted.');
+        }}
       />
 
       {/* Main Interactive Stage */}
@@ -216,23 +321,23 @@ export default function App() {
                 Stop thinking. Start doing.
               </motion.p>
 
-              {/* Main Central CTA */}
+              {/* Main Central CTA with Magnetic Pull */}
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.24, duration: 0.6 }}
                 className="mt-9 sm:mt-11 flex flex-col items-center gap-4"
               >
-                <button
+                <MagneticButton
                   type="button"
                   onClick={() => triggerChallengeSequence({ surprise: false })}
-                  className="group relative inline-flex items-center justify-center gap-3 px-8 sm:px-11 py-4 sm:py-5 rounded-full bg-lime-electric text-obsidian font-display text-sm sm:text-base font-bold tracking-[0.14em] uppercase transition-all duration-300 hover:bg-white hover:scale-[1.03] active:scale-[0.98] shadow-[0_0_50px_rgba(200,255,0,0.22)] hover:shadow-[0_0_65px_rgba(200,255,0,0.4)] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-obsidian"
+                  className="group relative inline-flex items-center justify-center gap-3 px-8 sm:px-11 py-4 sm:py-5 rounded-full bg-lime-electric text-obsidian font-display text-sm sm:text-base font-bold tracking-[0.14em] uppercase hover:bg-white active:scale-[0.98] shadow-[0_0_50px_rgba(200,255,0,0.22)] hover:shadow-[0_0_65px_rgba(200,255,0,0.4)] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-obsidian"
                 >
                   <span>WHAT WILL YOU DO TODAY?</span>
-                </button>
+                </MagneticButton>
 
-                {/* Minimal Secondary Controls: Surprise Me + Tune */}
-                <div className="flex items-center gap-4 sm:gap-5 pt-1">
+                {/* Minimal Secondary Controls: Surprise Me · Today's Official · Tune */}
+                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">
                   <button
                     type="button"
                     onClick={() => triggerChallengeSequence({ surprise: true })}
@@ -248,10 +353,26 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => setShowFilters((prev) => !prev)}
+                    onClick={() => triggerChallengeSequence({ dailyOfficial: true })}
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.16em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                  >
+                    <CalendarCheck className="w-3.5 h-3.5" />
+                    DAILY OFFICIAL
+                  </button>
+
+                  <span className="text-white/15 select-none" aria-hidden="true">
+                    ·
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playMicroClick(soundEnabled);
+                      setShowFilters((prev) => !prev);
+                    }}
                     aria-expanded={showFilters}
                     className={`inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.16em] uppercase transition-colors ${
-                      showFilters || category !== 'Random' || difficulty !== 'moderate'
+                      hasCustomFilter
                         ? 'text-lime-electric'
                         : 'text-ink-muted hover:text-ink-primary'
                     }`}
@@ -259,12 +380,13 @@ export default function App() {
                     <SlidersHorizontal className="w-3.5 h-3.5" />
                     <span>
                       {difficulty.toUpperCase()} / {category.toUpperCase()}
+                      {timeWindow !== 'any' ? ` / ${activeTimeLabel}` : ''}
                     </span>
                   </button>
                 </div>
               </motion.div>
 
-              {/* Expandable Minimalist Difficulty + Category Controls */}
+              {/* Expandable Minimalist Difficulty + Time + Category Controls */}
               <AnimatePresence>
                 {showFilters && (
                   <motion.div
@@ -274,7 +396,7 @@ export default function App() {
                     transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                     className="overflow-hidden w-full max-w-xl mt-6"
                   >
-                    <div className="p-5 rounded-2xl bg-[#0D0D11]/85 border border-white/[0.08] backdrop-blur-md space-y-5">
+                    <div className="p-5 rounded-2xl bg-[#0D0D11]/88 border border-white/[0.08] backdrop-blur-md space-y-5">
                       {/* Comfort Zone Meter Selector */}
                       <div>
                         <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
@@ -282,9 +404,41 @@ export default function App() {
                         </p>
                         <ComfortZoneMeter
                           difficulty={difficulty}
-                          onChange={setDifficulty}
+                          onChange={(val) => {
+                            playMicroClick(soundEnabled);
+                            setDifficulty(val);
+                          }}
                           interactive
                         />
+                      </div>
+
+                      {/* Time Window Selector */}
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
+                          TIME AVAILABLE
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-1.5">
+                          {TIME_WINDOWS.map((tw) => {
+                            const active = tw.id === timeWindow;
+                            return (
+                              <button
+                                key={tw.id}
+                                type="button"
+                                onClick={() => {
+                                  playMicroClick(soundEnabled);
+                                  setTimeWindow(tw.id);
+                                }}
+                                className={`px-3 py-1.5 rounded-full font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase transition-all ${
+                                  active
+                                    ? 'bg-lime-electric text-obsidian font-semibold'
+                                    : 'bg-white/[0.03] text-ink-muted hover:text-ink-primary hover:bg-white/[0.08]'
+                                }`}
+                              >
+                                {tw.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
                       {/* Category Selector */}
@@ -299,7 +453,10 @@ export default function App() {
                               <button
                                 key={cat}
                                 type="button"
-                                onClick={() => setCategory(cat)}
+                                onClick={() => {
+                                  playMicroClick(soundEnabled);
+                                  setCategory(cat);
+                                }}
                                 className={`px-3 py-1.5 rounded-full font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase transition-all ${
                                   active
                                     ? 'bg-ink-primary text-obsidian font-semibold'
@@ -356,7 +513,7 @@ export default function App() {
             >
               <div className="flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-7 gap-y-3 max-w-4xl">
                 {currentActivity.keywords.map((word, idx) => (
-                  <React.Fragment key={word}>
+                  <React.Fragment key={`${word}-${idx}`}>
                     <motion.span
                       initial={{ opacity: 0, scale: 0.65, y: 24, filter: 'blur(8px)' }}
                       animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
@@ -400,6 +557,7 @@ export default function App() {
               onNotToday={() => triggerChallengeSequence({ surprise: false })}
               onMakeHarder={handleMakeHarder}
               onShare={handleShare}
+              onDownloadPoster={handleDownloadPoster}
               onBackHome={handleGoHome}
             />
           )}
@@ -436,6 +594,24 @@ export default function App() {
         history={progress.history}
         calendarDays={progress.calendarDays}
         achievements={progress.achievements}
+        customActivities={progress.customActivities}
+        onAddCustomActivity={(payload) => {
+          progress.addCustomActivity(payload);
+          playMicroClick(soundEnabled);
+          showToast('Custom dare added to your pool.');
+        }}
+        onDeleteCustomActivity={(id) => {
+          progress.deleteCustomActivity(id);
+          showToast('Custom dare removed.');
+        }}
+        onExportProgress={() => {
+          progress.exportProgressJson();
+          showToast('Progress backup downloaded.');
+        }}
+        onImportProgress={(jsonText) => {
+          const res = progress.importProgressJson(jsonText);
+          showToast(res.ok ? 'Progress imported.' : res.error);
+        }}
         onResetProgress={() => {
           progress.resetProgress();
           showToast('Progress cleared.');

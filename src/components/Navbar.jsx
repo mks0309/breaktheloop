@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame } from 'lucide-react';
+import { Flame, Volume2, VolumeX } from 'lucide-react';
 
 export default function Navbar({
   onGoHome,
@@ -8,6 +8,8 @@ export default function Navbar({
   currentStreak,
   hasActiveChallenge,
   onViewActive,
+  soundEnabled,
+  onToggleSound,
 }) {
   return (
     <header className="fixed top-0 left-0 right-0 z-30 flex items-center justify-between px-5 sm:px-10 py-5 sm:py-7 pointer-events-none">
@@ -24,7 +26,7 @@ export default function Navbar({
 
       <nav
         aria-label="Primary navigation"
-        className="pointer-events-auto flex items-center gap-4 sm:gap-6 font-mono text-[11px] sm:text-xs tracking-[0.16em] uppercase"
+        className="pointer-events-auto flex items-center gap-3.5 sm:gap-5 font-mono text-[11px] sm:text-xs tracking-[0.16em] uppercase"
       >
         {hasActiveChallenge && (
           <button
@@ -36,6 +38,16 @@ export default function Navbar({
             ACTIVE MISSION
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={onToggleSound}
+          aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+          title={soundEnabled ? 'Sound On' : 'Sound Off'}
+          className="p-1.5 rounded-full text-ink-muted hover:text-lime-electric transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-lime-electric"
+        >
+          {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 opacity-55" />}
+        </button>
 
         <button
           type="button"

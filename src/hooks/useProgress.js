@@ -24,7 +24,6 @@ function computeStreaks(completedDatesSet) {
   const today = getLocalDateKey();
   const yesterday = getPreviousDateKey(today);
 
-  // Current streak: active if completed today or yesterday
   let currentStreak = 0;
   let cursor = completedDatesSet.has(today)
     ? today
@@ -37,7 +36,6 @@ function computeStreaks(completedDatesSet) {
     cursor = getPreviousDateKey(cursor);
   }
 
-  // Longest streak across all recorded dates
   const sorted = Array.from(completedDatesSet).sort();
   let longestStreak = 0;
   let run = 0;
@@ -64,6 +62,8 @@ function loadInitialState() {
         history: [],
         activeChallenge: null,
         seenIds: [],
+        customActivities: [],
+        soundEnabled: true,
       };
     }
     const parsed = JSON.parse(raw);
@@ -71,12 +71,16 @@ function loadInitialState() {
       history: Array.isArray(parsed.history) ? parsed.history : [],
       activeChallenge: parsed.activeChallenge || null,
       seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds : [],
+      customActivities: Array.isArray(parsed.customActivities) ? parsed.customActivities : [],
+      soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
     };
   } catch {
     return {
       history: [],
       activeChallenge: null,
       seenIds: [],
+      customActivities: [],
+      soundEnabled: true,
     };
   }
 }
@@ -91,6 +95,10 @@ export function useProgress() {
       // Ignore storage quota errors gracefully
     }
   }, [state]);
+
+  const toggleSound = useCallback(() => {
+    setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
+  }, []);
 
   const markSeen = useCallback((activityId) => {
     setState((prev) => {
@@ -117,8 +125,9 @@ export function useProgress() {
     }));
   }, []);
 
-  const completeChallenge = useCallback((activity) => {
+  const completeChallenge = useCallback((activity, reflection = '') => {
     const now = new Date();
+    const cleanedReflection = typeof reflection === 'string' ? reflection.trim().slice(0, 180) : '';
     const entry = {
       uid: `${activity.id}-${now.getTime()}`,
       id: activity.id,
@@ -128,6 +137,7 @@ export function useProgress() {
       difficulty: activity.difficulty,
       keywords: activity.keywords,
       estimatedMinutes: activity.estimatedMinutes,
+      reflection: cleanedReflection,
       completedAt: now.toISOString(),
       dateKey: getLocalDateKey(now),
     };
@@ -144,12 +154,108 @@ export function useProgress() {
     return entry;
   }, []);
 
+  const addCustomActivity = useCallback(({ headline, mission, category, difficulty, estimatedMinutes }) => {
+    const cleanMission = mission.trim();
+    if (!cleanMission) return null;
+
+    const cleanHeadline = (headline.trim() || 'PERSONAL DARE.').toUpperCase();
+    const words = cleanHeadline
+      .replace(/[^A-Z0-9\s]/g, '')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3)
+      .slice(0, 3);
+    const keywords = words.length >= 2 ? words : ['CUSTOM', category.toUpperCase(), 'ACTION'];
+
+    const item = {
+      id: `custom-${Date.now()}`,
+      category: category || 'Courage',
+      difficulty: difficulty || 'moderate',
+      keywords,
+      headline: cleanHeadline.endsWith('.') ? cleanHeadline : `${cleanHeadline}.`,
+      mission: cleanMission,
+      estimatedMinutes: Math.min(60, Math.max(5, Number(estimatedMinutes) || 15)),
+      whyItMatters: 'A personal comfort-zone edge you chose to confront deliberately.',
+      isCustom: true,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      customActivities: [item, ...prev.customActivities],
+    }));
+
+    return item;
+  }, []);
+
+  const deleteCustomActivity = useCallback((id) => {
+    setState((prev) => ({
+      ...prev,
+      customActivities: prev.customActivities.filter((a) => a.id !== id),
+    }));
+  }, []);
+
+  const exportProgressJson = useCallback(() => {
+    const payload = {
+      app: 'BREAK THE LOOP',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        history: state.history,
+        customActivities: state.customActivities,
+      },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `break-the-loop-backup-${getLocalDateKey()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, [state.history, state.customActivities]);
+
+  const importProgressJson = useCallback((jsonText) => {
+    try {
+      const parsed = JSON.parse(jsonText);
+      const data = parsed?.data || parsed;
+      if (!Array.isArray(data?.history)) {
+        return { ok: false, error: 'Invalid backup file format.' };
+      }
+
+      setState((prev) => {
+        const existingUids = new Set(prev.history.map((h) => h.uid));
+        const mergedHistory = [
+          ...prev.history,
+          ...data.history.filter((h) => h && h.uid && !existingUids.has(h.uid)),
+        ].sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+
+        const existingCustomIds = new Set(prev.customActivities.map((c) => c.id));
+        const incomingCustom = Array.isArray(data.customActivities) ? data.customActivities : [];
+        const mergedCustom = [
+          ...prev.customActivities,
+          ...incomingCustom.filter((c) => c && c.id && !existingCustomIds.has(c.id)),
+        ];
+
+        return {
+          ...prev,
+          history: mergedHistory,
+          customActivities: mergedCustom,
+        };
+      });
+
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Could not read JSON file.' };
+    }
+  }, []);
+
   const resetProgress = useCallback(() => {
-    setState({
+    setState((prev) => ({
+      ...prev,
       history: [],
       activeChallenge: null,
       seenIds: [],
-    });
+    }));
   }, []);
 
   const completedDatesSet = useMemo(() => {
@@ -217,7 +323,6 @@ export function useProgress() {
     ];
   }, [state.history, longestStreak]);
 
-  // Rolling 35-day calendar grid (5 weeks) ending today
   const calendarDays = useMemo(() => {
     const days = [];
     const today = new Date();
@@ -241,16 +346,23 @@ export function useProgress() {
     history: state.history,
     activeChallenge: state.activeChallenge,
     seenIds: state.seenIds,
+    customActivities: state.customActivities,
+    soundEnabled: state.soundEnabled,
     totalCompleted: state.history.length,
     currentStreak,
     longestStreak,
     todayCompletedCount,
     achievements,
     calendarDays,
+    toggleSound,
     markSeen,
     acceptChallenge,
     clearActiveChallenge,
     completeChallenge,
+    addCustomActivity,
+    deleteCustomActivity,
+    exportProgressJson,
+    importProgressJson,
     resetProgress,
   };
 }

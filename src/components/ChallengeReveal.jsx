@@ -4,12 +4,14 @@ import {
   ArrowUpRight,
   Check,
   Clock,
+  Download,
   RefreshCw,
   Share2,
   Sparkles,
   Tag,
   TrendingUp,
   ArrowLeft,
+  CalendarCheck,
 } from 'lucide-react';
 import ComfortZoneMeter from './ComfortZoneMeter';
 
@@ -22,12 +24,15 @@ export default function ChallengeReveal({
   onNotToday,
   onMakeHarder,
   onShare,
+  onDownloadPoster,
   onBackHome,
 }) {
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [reflection, setReflection] = useState('');
 
   useEffect(() => {
     setElapsedSec(0);
+    setReflection('');
   }, [activity?.id]);
 
   useEffect(() => {
@@ -57,6 +62,20 @@ export default function ChallengeReveal({
       transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
       className="relative z-20 w-full max-w-3xl mx-auto px-5 sm:px-8 py-24 sm:py-28 flex flex-col justify-center min-h-[100dvh]"
     >
+      {/* Kinetic Completion Ring Pulse */}
+      <AnimatePresence>
+        {isCompletedJustNow && (
+          <motion.div
+            initial={{ scale: 0.4, opacity: 0.55 }}
+            animate={{ scale: 2.4, opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.95, ease: [0.16, 1, 0.3, 1] }}
+            aria-hidden="true"
+            className="pointer-events-none fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 rounded-full border-2 border-lime-electric z-10"
+          />
+        )}
+      </AnimatePresence>
+
       {/* Top micro-bar: Back + Emergent Keywords */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-7 sm:mb-9">
         <button
@@ -70,26 +89,37 @@ export default function ChallengeReveal({
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] sm:text-[11px] tracking-[0.18em] uppercase text-lime-electric">
           {activity.keywords.map((kw, idx) => (
-            <React.Fragment key={kw}>
+            <React.Fragment key={`${kw}-${idx}`}>
               <span>{kw}</span>
-              {idx < activity.keywords.length - 1 && (
-                <span className="text-white/25">+</span>
-              )}
+              {idx < activity.keywords.length - 1 && <span className="text-white/25">+</span>}
             </React.Fragment>
           ))}
         </div>
       </div>
 
       {/* Eyebrow */}
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         <span className="w-6 h-[1px] bg-lime-electric" />
         <span className="font-mono text-[11px] sm:text-xs tracking-[0.22em] uppercase text-ink-muted">
           {isCompletedJustNow
             ? 'LOOP BROKEN'
             : isAccepted
               ? 'MISSION ACCEPTED'
-              : "TODAY'S CHALLENGE"}
+              : activity.isDailyOfficial
+                ? "TODAY'S OFFICIAL CHALLENGE"
+                : "TODAY'S CHALLENGE"}
         </span>
+        {activity.isDailyOfficial && !isCompletedJustNow && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-lime-electric/12 text-lime-electric font-mono text-[10px] tracking-[0.14em] uppercase">
+            <CalendarCheck className="w-3 h-3" />
+            GLOBAL DAILY
+          </span>
+        )}
+        {activity.isCustom && (
+          <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-ink-muted font-mono text-[10px] tracking-[0.14em] uppercase">
+            CUSTOM DARE
+          </span>
+        )}
       </div>
 
       {/* Main Editorial Headline */}
@@ -186,12 +216,12 @@ export default function ChallengeReveal({
                   Challenge logged. Loop broken.
                 </p>
                 <p className="font-sans text-sm text-ink-muted mt-0.5">
-                  You chose action over autopilot. Come back tomorrow—or push once more.
+                  You chose action over autopilot. Save your poster card or pull another one.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={onNotToday}
@@ -201,8 +231,18 @@ export default function ChallengeReveal({
               </button>
               <button
                 type="button"
+                onClick={onDownloadPoster}
+                aria-label="Download challenge poster PNG"
+                title="Save Story Card (PNG)"
+                className="p-2.5 rounded-full border border-white/15 text-ink-primary hover:border-lime-electric hover:text-lime-electric transition-colors"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={onShare}
                 aria-label="Share completed challenge"
+                title="Share Challenge"
                 className="p-2.5 rounded-full border border-white/15 text-ink-primary hover:border-lime-electric hover:text-lime-electric transition-colors"
               >
                 <Share2 className="w-4 h-4" />
@@ -215,32 +255,51 @@ export default function ChallengeReveal({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="space-y-5"
+            className="space-y-4"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-xl bg-white/[0.03] border border-lime-electric/35">
-              <div className="flex items-center gap-3">
-                <span className="relative flex h-3 w-3">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-lime-electric opacity-75" />
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-lime-electric" />
-                </span>
-                <div>
-                  <p className="font-mono text-xs tracking-[0.16em] uppercase text-lime-electric">
-                    YOU’RE IN — GO DO IT
-                  </p>
-                  <p className="font-sans text-xs text-ink-muted mt-0.5">
-                    Active session timer: <span className="font-mono text-ink-primary">{formatTimer(elapsedSec)}</span>
-                  </p>
+            <div className="p-5 rounded-xl bg-white/[0.03] border border-lime-electric/35 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span className="relative flex h-3 w-3">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-lime-electric opacity-75" />
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-lime-electric" />
+                  </span>
+                  <div>
+                    <p className="font-mono text-xs tracking-[0.16em] uppercase text-lime-electric">
+                      YOU’RE IN — GO DO IT
+                    </p>
+                    <p className="font-sans text-xs text-ink-muted mt-0.5">
+                      Active session timer:{' '}
+                      <span className="font-mono text-ink-primary">{formatTimer(elapsedSec)}</span>
+                    </p>
+                  </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => onComplete(reflection)}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-lime-electric text-obsidian font-mono text-xs font-semibold tracking-[0.15em] uppercase hover:bg-white transition-all active:scale-[0.98]"
+                >
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                  MARK AS COMPLETED
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={onComplete}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-lime-electric text-obsidian font-mono text-xs font-semibold tracking-[0.15em] uppercase hover:bg-white transition-all active:scale-[0.98]"
-              >
-                <Check className="w-4 h-4 stroke-[2.5]" />
-                MARK AS COMPLETED
-              </button>
+              {/* Optional 1-Line Reflection */}
+              <div className="pt-3 border-t border-white/[0.07]">
+                <label htmlFor="reflection-input" className="sr-only">
+                  One-line reflection (optional)
+                </label>
+                <input
+                  id="reflection-input"
+                  type="text"
+                  maxLength={180}
+                  value={reflection}
+                  onChange={(e) => setReflection(e.target.value)}
+                  placeholder="Optional 1-line reflection: How did it feel? What shifted?"
+                  className="w-full bg-transparent text-sm text-ink-primary placeholder:text-ink-faint focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -253,14 +312,25 @@ export default function ChallengeReveal({
                 SWAP CHALLENGE
               </button>
 
-              <button
-                type="button"
-                onClick={onShare}
-                className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                SHARE CHALLENGE
-              </button>
+              <div className="flex items-center gap-5">
+                <button
+                  type="button"
+                  onClick={onDownloadPoster}
+                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  SAVE POSTER
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onShare}
+                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  SHARE
+                </button>
+              </div>
             </div>
           </motion.div>
         ) : (
@@ -301,15 +371,30 @@ export default function ChallengeReveal({
               </button>
             </div>
 
-            <div className="flex items-center justify-end pt-1">
-              <button
-                type="button"
-                onClick={onShare}
-                className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                SHARE CHALLENGE
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <span className="hidden sm:inline font-mono text-[10px] tracking-[0.14em] uppercase text-ink-faint">
+                KEYS: [A] ACCEPT · [R] SWAP · [H] HARDER
+              </span>
+
+              <div className="flex items-center gap-5 ml-auto">
+                <button
+                  type="button"
+                  onClick={onDownloadPoster}
+                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  SAVE POSTER
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onShare}
+                  className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.15em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  SHARE CHALLENGE
+                </button>
+              </div>
             </div>
           </motion.div>
         )}

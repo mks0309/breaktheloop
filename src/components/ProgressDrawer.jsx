@@ -1,6 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Award, Calendar, Check, Flame, RotateCcw, Trophy, X } from 'lucide-react';
+import {
+  Award,
+  Calendar,
+  Check,
+  Download,
+  Flame,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Trophy,
+  Upload,
+  X,
+} from 'lucide-react';
+import { CATEGORIES, DIFFICULTIES } from '../data/activities';
+
+const CUSTOM_CATEGORIES = CATEGORIES.filter((c) => c !== 'Random');
 
 export default function ProgressDrawer({
   isOpen,
@@ -11,9 +26,50 @@ export default function ProgressDrawer({
   history,
   calendarDays,
   achievements,
+  customActivities,
+  onAddCustomActivity,
+  onDeleteCustomActivity,
+  onExportProgress,
+  onImportProgress,
   onResetProgress,
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customHeadline, setCustomHeadline] = useState('');
+  const [customMission, setCustomMission] = useState('');
+  const [customCategory, setCustomCategory] = useState('Courage');
+  const [customDifficulty, setCustomDifficulty] = useState('moderate');
+  const [customMinutes, setCustomMinutes] = useState(15);
+
+  const fileInputRef = useRef(null);
+
+  const handleCreateCustom = (e) => {
+    e.preventDefault();
+    if (!customMission.trim()) return;
+    onAddCustomActivity({
+      headline: customHeadline,
+      mission: customMission,
+      category: customCategory,
+      difficulty: customDifficulty,
+      estimatedMinutes: customMinutes,
+    });
+    setCustomHeadline('');
+    setCustomMission('');
+    setShowCustomForm(false);
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onImportProgress(reader.result);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   return (
     <AnimatePresence>
@@ -104,9 +160,7 @@ export default function ProgressDrawer({
                     <Calendar className="w-3.5 h-3.5" />
                     LAST 35 DAYS
                   </span>
-                  <span className="font-mono text-[10px] text-ink-faint">
-                    LIT = LOOP BROKEN
-                  </span>
+                  <span className="font-mono text-[10px] text-ink-faint">LIT = LOOP BROKEN</span>
                 </div>
 
                 <div className="grid grid-cols-7 gap-1.5 p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
@@ -161,9 +215,7 @@ export default function ProgressDrawer({
                         >
                           {item.title}
                         </span>
-                        <span className="font-mono text-[10px] text-ink-muted">
-                          {item.progress}
-                        </span>
+                        <span className="font-mono text-[10px] text-ink-muted">{item.progress}</span>
                       </div>
                       <p className="font-sans text-[11px] text-ink-muted leading-snug">
                         {item.desc}
@@ -171,6 +223,124 @@ export default function ProgressDrawer({
                     </div>
                   ))}
                 </div>
+              </div>
+
+              {/* Custom Challenge Vault */}
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-mono text-[11px] tracking-[0.18em] uppercase text-ink-muted">
+                    CUSTOM DARES ({customActivities.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomForm((prev) => !prev)}
+                    className="inline-flex items-center gap-1 font-mono text-[10px] tracking-[0.14em] uppercase text-lime-electric hover:text-white transition-colors"
+                  >
+                    <Plus className="w-3 h-3" />
+                    {showCustomForm ? 'CLOSE' : 'ADD YOUR OWN'}
+                  </button>
+                </div>
+
+                <AnimatePresence>
+                  {showCustomForm && (
+                    <motion.form
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      onSubmit={handleCreateCustom}
+                      className="overflow-hidden mb-3"
+                    >
+                      <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.1] space-y-3">
+                        <input
+                          type="text"
+                          value={customHeadline}
+                          onChange={(e) => setCustomHeadline(e.target.value)}
+                          placeholder="Short punchy title (e.g. CALL AN OLD MENTOR)"
+                          maxLength={60}
+                          className="w-full px-3 py-2 rounded-lg bg-obsidian border border-white/[0.1] text-xs font-mono uppercase text-ink-primary placeholder:text-ink-faint focus:outline-none focus:border-lime-electric"
+                        />
+                        <textarea
+                          rows={2}
+                          required
+                          value={customMission}
+                          onChange={(e) => setCustomMission(e.target.value)}
+                          placeholder="Specific 5–60 min action you want added to your pool..."
+                          maxLength={220}
+                          className="w-full px-3 py-2 rounded-lg bg-obsidian border border-white/[0.1] text-xs text-ink-primary placeholder:text-ink-faint focus:outline-none focus:border-lime-electric resize-none"
+                        />
+                        <div className="grid grid-cols-3 gap-2">
+                          <select
+                            value={customCategory}
+                            onChange={(e) => setCustomCategory(e.target.value)}
+                            className="px-2 py-1.5 rounded-lg bg-obsidian border border-white/[0.1] text-[11px] font-mono text-ink-primary focus:outline-none focus:border-lime-electric"
+                          >
+                            {CUSTOM_CATEGORIES.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+
+                          <select
+                            value={customDifficulty}
+                            onChange={(e) => setCustomDifficulty(e.target.value)}
+                            className="px-2 py-1.5 rounded-lg bg-obsidian border border-white/[0.1] text-[11px] font-mono uppercase text-ink-primary focus:outline-none focus:border-lime-electric"
+                          >
+                            {DIFFICULTIES.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.label}
+                              </option>
+                            ))}
+                          </select>
+
+                          <input
+                            type="number"
+                            min={5}
+                            max={60}
+                            value={customMinutes}
+                            onChange={(e) => setCustomMinutes(e.target.value)}
+                            aria-label="Estimated minutes"
+                            className="px-2 py-1.5 rounded-lg bg-obsidian border border-white/[0.1] text-[11px] font-mono text-ink-primary focus:outline-none focus:border-lime-electric"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="w-full py-2 rounded-full bg-lime-electric text-obsidian font-mono text-[11px] font-semibold tracking-[0.15em] uppercase hover:bg-white transition-colors"
+                        >
+                          SAVE TO MY POOL
+                        </button>
+                      </div>
+                    </motion.form>
+                  )}
+                </AnimatePresence>
+
+                {customActivities.length > 0 && (
+                  <ul className="space-y-2">
+                    {customActivities.map((item) => (
+                      <li
+                        key={item.id}
+                        className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-start justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono text-[10px] uppercase text-lime-electric">
+                            {item.category} · {item.difficulty} · {item.estimatedMinutes}M
+                          </p>
+                          <p className="font-display text-xs font-semibold text-ink-primary truncate">
+                            {item.headline}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteCustomActivity(item.id)}
+                          aria-label={`Delete custom dare ${item.headline}`}
+                          className="p-1 text-ink-faint hover:text-red-400 transition-colors shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               {/* History */}
@@ -181,16 +351,14 @@ export default function ProgressDrawer({
 
                 {history.length === 0 ? (
                   <div className="p-6 rounded-xl border border-dashed border-white/[0.1] text-center">
-                    <p className="font-sans text-sm text-ink-muted">
-                      No challenges completed yet.
-                    </p>
+                    <p className="font-sans text-sm text-ink-muted">No challenges completed yet.</p>
                     <p className="font-mono text-[11px] text-ink-faint mt-1">
                       Accept your first action to start your streak.
                     </p>
                   </div>
                 ) : (
                   <ul className="space-y-2.5">
-                    {history.slice(0, 25).map((entry) => (
+                    {history.slice(0, 30).map((entry) => (
                       <li
                         key={entry.uid}
                         className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.06]"
@@ -212,6 +380,11 @@ export default function ProgressDrawer({
                         <p className="font-sans text-xs text-ink-muted leading-relaxed">
                           {entry.mission}
                         </p>
+                        {entry.reflection && (
+                          <p className="mt-2.5 pt-2 border-t border-white/[0.06] font-sans text-xs italic text-ink-primary/80">
+                            “{entry.reflection}”
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -219,11 +392,34 @@ export default function ProgressDrawer({
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-white/[0.08] flex items-center justify-between">
-              <span className="font-mono text-[10px] text-ink-faint">
-                SAVED LOCALLY ON THIS DEVICE
-              </span>
+            {/* Footer: Backup / Restore / Reset */}
+            <div className="px-6 py-4 border-t border-white/[0.08] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onExportProgress}
+                  className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-muted hover:text-lime-electric transition-colors"
+                >
+                  <Download className="w-3 h-3" />
+                  EXPORT
+                </button>
+                <span className="text-white/15">·</span>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-muted hover:text-lime-electric transition-colors"
+                >
+                  <Upload className="w-3 h-3" />
+                  IMPORT
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+              </div>
 
               {history.length > 0 && (
                 <div>
@@ -237,7 +433,7 @@ export default function ProgressDrawer({
                         }}
                         className="font-mono text-[10px] uppercase tracking-wider text-red-400 hover:text-red-300"
                       >
-                        CONFIRM RESET
+                        CONFIRM
                       </button>
                       <button
                         type="button"

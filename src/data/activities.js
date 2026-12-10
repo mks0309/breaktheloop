@@ -36,6 +36,13 @@ export const DIFFICULTIES = [
   },
 ];
 
+export const TIME_WINDOWS = [
+  { id: 'any', label: 'ANY TIME', min: 0, max: 999 },
+  { id: 'quick', label: '5–15M', min: 5, max: 15 },
+  { id: 'medium', label: '16–30M', min: 16, max: 30 },
+  { id: 'deep', label: '31–60M', min: 31, max: 60 },
+];
+
 export function getNextDifficulty(current) {
   if (current === 'easy') return 'moderate';
   if (current === 'moderate') return 'bold';
@@ -43,25 +50,49 @@ export function getNextDifficulty(current) {
 }
 
 /**
- * Picks a fresh, non-repeating activity matching category & difficulty.
- * Falls back gracefully if all items in a filtered pool have been seen recently.
+ * Deterministic "Challenge of the Day" — same for every visitor on a given calendar date.
+ */
+export function getDailyOfficialChallenge(date = new Date()) {
+  const y = date.getFullYear();
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+  const seed = y * 10000 + m * 100 + d;
+  // Simple deterministic hash
+  const hash = Math.abs(Math.imul(seed ^ 0x5bd1e995, 0x27d4eb2d));
+  const activity = ACTIVITIES[hash % ACTIVITIES.length];
+  return { ...activity, isDailyOfficial: true };
+}
+
+/**
+ * Picks a fresh, non-repeating activity matching category, difficulty, and time window.
+ * Includes any user-created custom challenges.
  */
 export function pickActivity({
   category = 'Random',
   difficulty = 'moderate',
+  timeWindow = 'any',
   excludeIds = [],
+  customActivities = [],
   surprise = false,
 }) {
-  let pool = ACTIVITIES;
+  let pool = [...ACTIVITIES, ...customActivities];
 
   if (!surprise) {
     if (category && category !== 'Random') {
-      pool = pool.filter((item) => item.category === category);
+      const catPool = pool.filter((item) => item.category === category);
+      if (catPool.length > 0) pool = catPool;
     }
     if (difficulty) {
       const diffPool = pool.filter((item) => item.difficulty === difficulty);
-      if (diffPool.length > 0) {
-        pool = diffPool;
+      if (diffPool.length > 0) pool = diffPool;
+    }
+    if (timeWindow && timeWindow !== 'any') {
+      const tw = TIME_WINDOWS.find((t) => t.id === timeWindow);
+      if (tw) {
+        const timePool = pool.filter(
+          (item) => item.estimatedMinutes >= tw.min && item.estimatedMinutes <= tw.max
+        );
+        if (timePool.length > 0) pool = timePool;
       }
     }
   }
