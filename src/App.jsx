@@ -1,0 +1,465 @@
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Shuffle, SlidersHorizontal, Sparkles } from 'lucide-react';
+import FloatingWords from './components/FloatingWords';
+import Navbar from './components/Navbar';
+import ComfortZoneMeter from './components/ComfortZoneMeter';
+import ChallengeReveal from './components/ChallengeReveal';
+import ProgressDrawer from './components/ProgressDrawer';
+import AboutModal from './components/AboutModal';
+import { CATEGORIES, getNextDifficulty, pickActivity } from './data/activities';
+import { getDailyQuote } from './data/quotes';
+import { useProgress } from './hooks/useProgress';
+
+/**
+ * Phases of the core signature interaction:
+ * - 'idle'     : Homepage with organic floating words + central CTA
+ * - 'chaos'    : 1.35s energetic kinetic vortex where words accelerate & jumble
+ * - 'emerging' : 0.95s dramatic emergence of the 3-5 selected keywords
+ * - 'revealed' : Full editorial Activity Reveal screen
+ */
+export default function App() {
+  const [phase, setPhase] = useState('idle');
+  const [difficulty, setDifficulty] = useState('moderate');
+  const [category, setCategory] = useState('Random');
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [currentActivity, setCurrentActivity] = useState(null);
+  const [completedJustNow, setCompletedJustNow] = useState(false);
+
+  const [isProgressOpen, setIsProgressOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const timersRef = useRef([]);
+  const dailyQuote = useMemo(() => getDailyQuote(), []);
+
+  const progress = useProgress();
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => clearTimeout(id));
+    timersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearTimers();
+  }, [clearTimers]);
+
+  const showToast = useCallback((message) => {
+    setToast(message);
+    const id = setTimeout(() => {
+      setToast((prev) => (prev === message ? null : prev));
+    }, 2600);
+    timersRef.current.push(id);
+  }, []);
+
+  const triggerChallengeSequence = useCallback(
+    ({ overrideCategory, overrideDifficulty, surprise = false } = {}) => {
+      clearTimers();
+
+      const nextCategory = overrideCategory ?? category;
+      const nextDifficulty = overrideDifficulty ?? difficulty;
+
+      const excludeIds = [
+        ...progress.seenIds,
+        ...(currentActivity ? [currentActivity.id] : []),
+      ];
+
+      const chosen = pickActivity({
+        category: nextCategory,
+        difficulty: nextDifficulty,
+        excludeIds,
+        surprise,
+      });
+
+      progress.markSeen(chosen.id);
+      setCurrentActivity(chosen);
+      setCompletedJustNow(false);
+      setPhase('chaos');
+
+      // After 1.35s of kinetic chaos, emerge the 3-5 selected keywords
+      const t1 = setTimeout(() => {
+        setPhase('emerging');
+      }, 1350);
+
+      // After 0.95s of keyword spotlight, transform into full Activity Reveal
+      const t2 = setTimeout(() => {
+        setPhase('revealed');
+      }, 2300);
+
+      timersRef.current.push(t1, t2);
+    },
+    [category, difficulty, currentActivity, progress, clearTimers]
+  );
+
+  const handleGoHome = useCallback(() => {
+    clearTimers();
+    setPhase('idle');
+    setCompletedJustNow(false);
+  }, [clearTimers]);
+
+  const handleViewActive = useCallback(() => {
+    if (!progress.activeChallenge) return;
+    clearTimers();
+    setCurrentActivity(progress.activeChallenge);
+    setCompletedJustNow(false);
+    setPhase('revealed');
+  }, [progress.activeChallenge, clearTimers]);
+
+  const handleAccept = useCallback(() => {
+    if (!currentActivity) return;
+    progress.acceptChallenge(currentActivity);
+    showToast("You're in. Go break the loop.");
+  }, [currentActivity, progress, showToast]);
+
+  const handleComplete = useCallback(() => {
+    if (!currentActivity) return;
+    progress.completeChallenge(currentActivity);
+    setCompletedJustNow(true);
+    showToast('Challenge completed! Streak updated.');
+  }, [currentActivity, progress, showToast]);
+
+  const handleMakeHarder = useCallback(() => {
+    const currentDiff = currentActivity?.difficulty || difficulty;
+    const upgraded = getNextDifficulty(currentDiff);
+    setDifficulty(upgraded);
+    triggerChallengeSequence({
+      overrideDifficulty: upgraded,
+      overrideCategory: category,
+      surprise: false,
+    });
+  }, [currentActivity, difficulty, category, triggerChallengeSequence]);
+
+  const handleShare = useCallback(async () => {
+    if (!currentActivity) return;
+    const shareText = `BREAK THE LOOP — Today's Challenge (${currentActivity.category} · ${currentActivity.difficulty.toUpperCase()})\n\n"${currentActivity.headline}"\n${currentActivity.mission}\n\nStop thinking. Start doing.`;
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'BREAK THE LOOP — Today’s Challenge',
+          text: shareText,
+          url: window.location.href,
+        });
+        showToast('Challenge shared.');
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      showToast('Challenge copied to clipboard.');
+    } catch {
+      showToast('Copy failed — select text manually.');
+    }
+  }, [currentActivity, showToast]);
+
+  const isCurrentAccepted =
+    Boolean(currentActivity) &&
+    Boolean(progress.activeChallenge) &&
+    progress.activeChallenge.id === currentActivity.id;
+
+  return (
+    <div className="relative min-h-[100dvh] bg-obsidian text-ink-primary overflow-hidden">
+      {/* Signature Floating Kinetic Words Layer */}
+      <FloatingWords phase={phase} />
+
+      {/* Atmospheric Vignette + Subtle Film Grain */}
+      <div className="ambient-vignette" aria-hidden="true" />
+      <div className="noise-overlay" aria-hidden="true" />
+
+      {/* Minimalist Top Navigation */}
+      <Navbar
+        onGoHome={handleGoHome}
+        onOpenAbout={() => setIsAboutOpen(true)}
+        onOpenProgress={() => setIsProgressOpen(true)}
+        currentStreak={progress.currentStreak}
+        hasActiveChallenge={Boolean(progress.activeChallenge)}
+        onViewActive={handleViewActive}
+      />
+
+      {/* Main Interactive Stage */}
+      <main className="relative z-20 min-h-[100dvh] flex flex-col">
+        <AnimatePresence mode="wait">
+          {/* ==================== IDLE HOMEPAGE ==================== */}
+          {phase === 'idle' && (
+            <motion.section
+              key="hero-idle"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, scale: 0.96, filter: 'blur(6px)' }}
+              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              className="flex-1 flex flex-col items-center justify-center px-5 sm:px-8 pt-24 pb-28 text-center"
+            >
+              {/* Core Headline */}
+              <motion.h1
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                className="font-display text-3xl sm:text-5xl md:text-6xl lg:text-[4.25rem] font-bold tracking-tightest leading-[1.04] max-w-4xl text-ink-primary"
+              >
+                YOU DON&apos;T NEED ANOTHER PLAN.
+                <br />
+                <span className="text-ink-primary/90">YOU NEED TO DO SOMETHING</span>
+                <span className="text-lime-electric">.</span>
+              </motion.h1>
+
+              {/* Supporting Copy */}
+              <motion.p
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.14, duration: 0.6 }}
+                className="mt-5 sm:mt-6 font-sans text-sm sm:text-base text-ink-muted tracking-wide"
+              >
+                Stop thinking. Start doing.
+              </motion.p>
+
+              {/* Main Central CTA */}
+              <motion.div
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.24, duration: 0.6 }}
+                className="mt-9 sm:mt-11 flex flex-col items-center gap-4"
+              >
+                <button
+                  type="button"
+                  onClick={() => triggerChallengeSequence({ surprise: false })}
+                  className="group relative inline-flex items-center justify-center gap-3 px-8 sm:px-11 py-4 sm:py-5 rounded-full bg-lime-electric text-obsidian font-display text-sm sm:text-base font-bold tracking-[0.14em] uppercase transition-all duration-300 hover:bg-white hover:scale-[1.03] active:scale-[0.98] shadow-[0_0_50px_rgba(200,255,0,0.22)] hover:shadow-[0_0_65px_rgba(200,255,0,0.4)] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-obsidian"
+                >
+                  <span>WHAT WILL YOU DO TODAY?</span>
+                </button>
+
+                {/* Minimal Secondary Controls: Surprise Me + Tune */}
+                <div className="flex items-center gap-4 sm:gap-5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => triggerChallengeSequence({ surprise: true })}
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.16em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                    SURPRISE ME
+                  </button>
+
+                  <span className="text-white/15 select-none" aria-hidden="true">
+                    ·
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters((prev) => !prev)}
+                    aria-expanded={showFilters}
+                    className={`inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.16em] uppercase transition-colors ${
+                      showFilters || category !== 'Random' || difficulty !== 'moderate'
+                        ? 'text-lime-electric'
+                        : 'text-ink-muted hover:text-ink-primary'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>
+                      {difficulty.toUpperCase()} / {category.toUpperCase()}
+                    </span>
+                  </button>
+                </div>
+              </motion.div>
+
+              {/* Expandable Minimalist Difficulty + Category Controls */}
+              <AnimatePresence>
+                {showFilters && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8, height: 0 }}
+                    animate={{ opacity: 1, y: 0, height: 'auto' }}
+                    exit={{ opacity: 0, y: -8, height: 0 }}
+                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden w-full max-w-xl mt-6"
+                  >
+                    <div className="p-5 rounded-2xl bg-[#0D0D11]/85 border border-white/[0.08] backdrop-blur-md space-y-5">
+                      {/* Comfort Zone Meter Selector */}
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
+                          COMFORT ZONE METER
+                        </p>
+                        <ComfortZoneMeter
+                          difficulty={difficulty}
+                          onChange={setDifficulty}
+                          interactive
+                        />
+                      </div>
+
+                      {/* Category Selector */}
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
+                          CATEGORY
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-1.5">
+                          {CATEGORIES.map((cat) => {
+                            const active = cat === category;
+                            return (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => setCategory(cat)}
+                                className={`px-3 py-1.5 rounded-full font-mono text-[10px] sm:text-[11px] tracking-[0.12em] uppercase transition-all ${
+                                  active
+                                    ? 'bg-ink-primary text-obsidian font-semibold'
+                                    : 'bg-white/[0.03] text-ink-muted hover:text-ink-primary hover:bg-white/[0.08]'
+                                }`}
+                              >
+                                {cat}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.section>
+          )}
+
+          {/* ==================== PHASE 1: CHAOS ==================== */}
+          {phase === 'chaos' && (
+            <motion.section
+              key="phase-chaos"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              className="flex-1 flex flex-col items-center justify-center px-6 text-center pointer-events-none"
+              aria-live="polite"
+            >
+              <motion.div
+                animate={{ scale: [0.95, 1.05, 0.98], opacity: [0.65, 1, 0.7] }}
+                transition={{ duration: 0.65, repeat: Infinity }}
+                className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-obsidian/70 border border-lime-electric/40 backdrop-blur-md"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-lime-electric animate-spin" />
+                <span className="font-mono text-xs tracking-[0.24em] uppercase text-lime-electric">
+                  BREAKING THE LOOP
+                </span>
+              </motion.div>
+            </motion.section>
+          )}
+
+          {/* ==================== PHASE 2: EMERGING KEYWORDS ==================== */}
+          {phase === 'emerging' && currentActivity && (
+            <motion.section
+              key="phase-emerging"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, y: -24, filter: 'blur(4px)' }}
+              transition={{ duration: 0.35 }}
+              className="flex-1 flex flex-col items-center justify-center px-6 text-center pointer-events-none"
+              aria-live="polite"
+            >
+              <div className="flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-7 gap-y-3 max-w-4xl">
+                {currentActivity.keywords.map((word, idx) => (
+                  <React.Fragment key={word}>
+                    <motion.span
+                      initial={{ opacity: 0, scale: 0.65, y: 24, filter: 'blur(8px)' }}
+                      animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+                      transition={{
+                        delay: idx * 0.14,
+                        type: 'spring',
+                        stiffness: 260,
+                        damping: 22,
+                      }}
+                      className={`font-display text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight uppercase ${
+                        idx === 0 ? 'text-lime-electric' : 'text-ink-primary'
+                      }`}
+                    >
+                      {word}
+                    </motion.span>
+                    {idx < currentActivity.keywords.length - 1 && (
+                      <motion.span
+                        initial={{ opacity: 0, scale: 0.5 }}
+                        animate={{ opacity: 0.4, scale: 1 }}
+                        transition={{ delay: idx * 0.14 + 0.08 }}
+                        className="font-display text-2xl sm:text-4xl font-light text-lime-electric"
+                      >
+                        +
+                      </motion.span>
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
+            </motion.section>
+          )}
+
+          {/* ==================== PHASE 3: ACTIVITY REVEAL ==================== */}
+          {phase === 'revealed' && currentActivity && (
+            <ChallengeReveal
+              key={`reveal-${currentActivity.id}`}
+              activity={currentActivity}
+              isAccepted={isCurrentAccepted}
+              isCompletedJustNow={completedJustNow}
+              onAccept={handleAccept}
+              onComplete={handleComplete}
+              onNotToday={() => triggerChallengeSequence({ surprise: false })}
+              onMakeHarder={handleMakeHarder}
+              onShare={handleShare}
+              onBackHome={handleGoHome}
+            />
+          )}
+        </AnimatePresence>
+      </main>
+
+      {/* Minimalist Fixed Bottom Bar (Idle only, keeps Reveal clean) */}
+      <AnimatePresence>
+        {phase === 'idle' && (
+          <motion.footer
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: 0.35 }}
+            className="fixed bottom-0 left-0 right-0 z-20 px-5 sm:px-10 py-5 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-2 pointer-events-none"
+          >
+            <p className="font-mono text-[10px] sm:text-[11px] tracking-[0.22em] uppercase text-ink-faint">
+              ONE DAY. ONE ACTION. A DIFFERENT YOU.
+            </p>
+            <p className="font-sans text-[11px] sm:text-xs text-ink-muted/80 italic text-center sm:text-right max-w-md truncate">
+              “{dailyQuote}”
+            </p>
+          </motion.footer>
+        )}
+      </AnimatePresence>
+
+      {/* Progress Drawer */}
+      <ProgressDrawer
+        isOpen={isProgressOpen}
+        onClose={() => setIsProgressOpen(false)}
+        currentStreak={progress.currentStreak}
+        longestStreak={progress.longestStreak}
+        totalCompleted={progress.totalCompleted}
+        history={progress.history}
+        calendarDays={progress.calendarDays}
+        achievements={progress.achievements}
+        onResetProgress={() => {
+          progress.resetProgress();
+          showToast('Progress cleared.');
+        }}
+      />
+
+      {/* About Modal */}
+      <AboutModal isOpen={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
+
+      {/* Minimalist Toast Notification */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+            className="fixed bottom-7 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[#15151A] border border-lime-electric/40 text-ink-primary font-mono text-xs tracking-[0.12em] shadow-2xl"
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
