@@ -5,6 +5,8 @@ import {
   Check,
   Clock,
   Download,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   Share2,
   Sparkles,
@@ -14,6 +16,7 @@ import {
   CalendarCheck,
 } from 'lucide-react';
 import ComfortZoneMeter from './ComfortZoneMeter';
+import ScrambleText from './ScrambleText';
 
 export default function ChallengeReveal({
   activity,
@@ -29,14 +32,19 @@ export default function ChallengeReveal({
 }) {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [reflection, setReflection] = useState('');
+  const [zenMode, setZenMode] = useState(false);
 
   useEffect(() => {
     setElapsedSec(0);
     setReflection('');
+    setZenMode(false);
   }, [activity?.id]);
 
   useEffect(() => {
-    if (!isAccepted || isCompletedJustNow) return undefined;
+    if (!isAccepted || isCompletedJustNow) {
+      setZenMode(false);
+      return undefined;
+    }
     const interval = setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
@@ -52,6 +60,69 @@ export default function ChallengeReveal({
   };
 
   const isMaxDifficulty = activity.difficulty === 'bold';
+
+  // Full-Screen Distraction-Free Zen Active Mission View
+  if (zenMode && isAccepted && !isCompletedJustNow) {
+    return (
+      <motion.section
+        key={`zen-${activity.id}`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        className="fixed inset-0 z-40 bg-obsidian flex flex-col items-center justify-center px-6 sm:px-10 text-center"
+      >
+        <button
+          type="button"
+          onClick={() => setZenMode(false)}
+          className="fixed top-7 right-6 sm:right-10 inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.18em] uppercase text-ink-muted hover:text-ink-primary transition-colors"
+        >
+          <Minimize2 className="w-3.5 h-3.5" />
+          EXIT FOCUS
+        </button>
+
+        <div className="max-w-2xl w-full space-y-8">
+          <div className="inline-flex items-center gap-2.5 font-mono text-[11px] tracking-[0.22em] uppercase text-lime-electric">
+            <span className="w-2 h-2 rounded-full bg-lime-electric animate-pulse" />
+            ACTIVE MISSION · {activity.category}
+          </div>
+
+          <div className="font-mono text-6xl sm:text-8xl font-light tracking-tight text-ink-primary tabular-nums">
+            {formatTimer(elapsedSec)}
+          </div>
+
+          <p className="font-sans text-lg sm:text-2xl font-light leading-relaxed text-ink-primary/90">
+            {activity.mission}
+          </p>
+
+          <div className="max-w-md mx-auto pt-2">
+            <input
+              type="text"
+              maxLength={180}
+              value={reflection}
+              onChange={(e) => setReflection(e.target.value)}
+              placeholder="Optional 1-line reflection when done..."
+              className="w-full text-center bg-transparent border-b border-white/[0.12] pb-2.5 text-sm text-ink-primary placeholder:text-ink-faint focus:outline-none focus:border-lime-electric transition-colors"
+            />
+          </div>
+
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setZenMode(false);
+                onComplete(reflection);
+              }}
+              className="cta-sheen inline-flex items-center justify-center gap-2.5 px-9 py-4 rounded-full bg-lime-electric text-obsidian font-mono text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase hover:bg-white transition-all active:scale-[0.98]"
+            >
+              <Check className="w-4 h-4 stroke-[2.5]" />
+              MARK AS COMPLETED
+            </button>
+          </div>
+        </div>
+      </motion.section>
+    );
+  }
 
   return (
     <motion.section
@@ -122,14 +193,14 @@ export default function ChallengeReveal({
         )}
       </div>
 
-      {/* Main Editorial Headline */}
+      {/* Main Editorial Headline with Split-Flap Character Lock */}
       <motion.h1
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.08, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ delay: 0.06, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="font-display text-3xl sm:text-5xl md:text-[3.5rem] font-bold tracking-tightest leading-[1.04] text-ink-primary mb-7 sm:mb-8"
       >
-        “{activity.headline}”
+        “<ScrambleText text={activity.headline} duration={300} />”
       </motion.h1>
 
       {/* Mission Statement */}
@@ -270,19 +341,33 @@ export default function ChallengeReveal({
                     </p>
                     <p className="font-sans text-xs text-ink-muted mt-0.5">
                       Active session timer:{' '}
-                      <span className="font-mono text-ink-primary">{formatTimer(elapsedSec)}</span>
+                      <span className="font-mono text-ink-primary tabular-nums">
+                        {formatTimer(elapsedSec)}
+                      </span>
                     </p>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onComplete(reflection)}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-lime-electric text-obsidian font-mono text-xs font-semibold tracking-[0.15em] uppercase hover:bg-white transition-all active:scale-[0.98]"
-                >
-                  <Check className="w-4 h-4 stroke-[2.5]" />
-                  MARK AS COMPLETED
-                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setZenMode(true)}
+                    title="Enter distraction-free Zen Focus mode"
+                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full border border-white/15 text-ink-muted hover:text-ink-primary hover:border-white/40 font-mono text-[11px] tracking-[0.14em] uppercase transition-colors"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">ZEN</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onComplete(reflection)}
+                    className="cta-sheen inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-lime-electric text-obsidian font-mono text-xs font-semibold tracking-[0.15em] uppercase hover:bg-white transition-all active:scale-[0.98]"
+                  >
+                    <Check className="w-4 h-4 stroke-[2.5]" />
+                    MARK AS COMPLETED
+                  </button>
+                </div>
               </div>
 
               {/* Optional 1-Line Reflection */}
@@ -345,7 +430,7 @@ export default function ChallengeReveal({
               <button
                 type="button"
                 onClick={onAccept}
-                className="group inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-full bg-lime-electric text-obsidian font-mono text-xs sm:text-sm font-semibold tracking-[0.16em] uppercase hover:bg-white transition-all duration-200 active:scale-[0.98]"
+                className="cta-sheen group inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-full bg-lime-electric text-obsidian font-mono text-xs sm:text-sm font-semibold tracking-[0.16em] uppercase hover:bg-white transition-all duration-200 active:scale-[0.98]"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>I&apos;M IN</span>

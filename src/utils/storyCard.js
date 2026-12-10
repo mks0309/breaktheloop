@@ -24,7 +24,6 @@ function wrapText(ctx, text, maxWidth) {
 export async function downloadStoryCard(activity, { completed = false, streak = 0 } = {}) {
   if (!activity) return false;
 
-  // Ensure fonts are loaded before rendering to canvas
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
   }
@@ -37,14 +36,20 @@ export async function downloadStoryCard(activity, { completed = false, streak = 
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
 
+  // Sync with active studio accent theme
+  const rootStyles = getComputedStyle(document.documentElement);
+  const accentHex = rootStyles.getPropertyValue('--accent').trim() || '#C8FF00';
+  const accentRgbRaw = rootStyles.getPropertyValue('--accent-rgb').trim() || '200 255 0';
+  const accentRgbComma = accentRgbRaw.split(/\s+/).join(', ');
+
   // 1. Obsidian Background
   ctx.fillStyle = '#08080A';
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Subtle Electric Lime Radial Glow
+  // 2. Subtle Studio Accent Radial Glow
   const glow = ctx.createRadialGradient(width * 0.5, height * 0.36, 40, width * 0.5, height * 0.36, 760);
-  glow.addColorStop(0, 'rgba(200, 255, 0, 0.10)');
-  glow.addColorStop(0.55, 'rgba(200, 255, 0, 0.02)');
+  glow.addColorStop(0, `rgba(${accentRgbComma}, 0.10)`);
+  glow.addColorStop(0.55, `rgba(${accentRgbComma}, 0.02)`);
   glow.addColorStop(1, 'rgba(8, 8, 10, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
@@ -65,7 +70,7 @@ export async function downloadStoryCard(activity, { completed = false, streak = 
   ctx.fillStyle = '#F4F4F0';
   ctx.fillText('BREAK THE LOOP', padX, 145);
   const brandWidth = ctx.measureText('BREAK THE LOOP').width;
-  ctx.fillStyle = '#C8FF00';
+  ctx.fillStyle = accentHex;
   ctx.fillText('.', padX + brandWidth + 2, 145);
 
   // Date stamp top-right
@@ -86,7 +91,7 @@ export async function downloadStoryCard(activity, { completed = false, streak = 
   ctx.stroke();
 
   // 5. Status Eyebrow
-  ctx.fillStyle = '#C8FF00';
+  ctx.fillStyle = accentHex;
   ctx.fillRect(padX, 340, 56, 3);
   ctx.font = '500 26px "JetBrains Mono", monospace';
   ctx.fillStyle = '#8A8A94';
@@ -95,7 +100,7 @@ export async function downloadStoryCard(activity, { completed = false, streak = 
   // 6. Emergent Keywords
   const kwText = activity.keywords.join('  +  ');
   ctx.font = '500 26px "JetBrains Mono", monospace';
-  ctx.fillStyle = '#C8FF00';
+  ctx.fillStyle = accentHex;
   ctx.fillText(kwText, padX, 425);
 
   // 7. Editorial Headline
@@ -129,11 +134,11 @@ export async function downloadStoryCard(activity, { completed = false, streak = 
   const whyLines = wrapText(ctx, activity.whyItMatters, contentW - 44);
   const barHeight = whyLines.length * 44 + 48;
 
-  ctx.fillStyle = 'rgba(200, 255, 0, 0.55)';
+  ctx.fillStyle = `rgba(${accentRgbComma}, 0.55)`;
   ctx.fillRect(padX, cursorY - 22, 4, barHeight);
 
   ctx.font = '500 21px "JetBrains Mono", monospace';
-  ctx.fillStyle = '#C8FF00';
+  ctx.fillStyle = accentHex;
   ctx.fillText('WHY THIS MATTERS', padX + 32, cursorY + 4);
 
   let whyY = cursorY + 52;
@@ -165,7 +170,7 @@ export async function downloadStoryCard(activity, { completed = false, streak = 
     ctx.fillText(col.label, x, metaY + 54);
 
     ctx.font = '600 32px "JetBrains Mono", monospace';
-    ctx.fillStyle = i === 2 ? '#C8FF00' : '#F4F4F0';
+    ctx.fillStyle = i === 2 ? accentHex : '#F4F4F0';
     ctx.fillText(col.value, x, metaY + 104);
   });
 
@@ -182,12 +187,11 @@ export async function downloadStoryCard(activity, { completed = false, streak = 
 
   if (streak > 0) {
     const streakLabel = `${streak}D STREAK`;
-    ctx.fillStyle = '#C8FF00';
+    ctx.fillStyle = accentHex;
     const sw = ctx.measureText(streakLabel).width;
     ctx.fillText(streakLabel, width - padX - sw, 1790);
   }
 
-  // Trigger Download
   const dataUrl = canvas.toDataURL('image/png');
   const link = document.createElement('a');
   const slug = activity.category.toLowerCase().replace(/\s+/g, '-');

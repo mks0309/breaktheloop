@@ -2,6 +2,12 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 
 const STORAGE_KEY = 'break_the_loop_progress_v1';
 
+export const STUDIO_ACCENTS = [
+  { id: 'lime', label: 'Electric Lime', hex: '#C8FF00', rgb: '200 255 0' },
+  { id: 'orange', label: 'Swiss Orange', hex: '#FF4D00', rgb: '255 77 0' },
+  { id: 'white', label: 'Pure White', hex: '#F4F4F0', rgb: '244 244 240' },
+];
+
 export function getLocalDateKey(date = new Date()) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -64,6 +70,7 @@ function loadInitialState() {
         seenIds: [],
         customActivities: [],
         soundEnabled: true,
+        accentId: 'lime',
       };
     }
     const parsed = JSON.parse(raw);
@@ -73,6 +80,7 @@ function loadInitialState() {
       seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds : [],
       customActivities: Array.isArray(parsed.customActivities) ? parsed.customActivities : [],
       soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+      accentId: STUDIO_ACCENTS.some((a) => a.id === parsed.accentId) ? parsed.accentId : 'lime',
     };
   } catch {
     return {
@@ -81,6 +89,7 @@ function loadInitialState() {
       seenIds: [],
       customActivities: [],
       soundEnabled: true,
+      accentId: 'lime',
     };
   }
 }
@@ -95,6 +104,18 @@ export function useProgress() {
       // Ignore storage quota errors gracefully
     }
   }, [state]);
+
+  // Apply active studio accent theme CSS variables
+  useEffect(() => {
+    const theme = STUDIO_ACCENTS.find((a) => a.id === state.accentId) || STUDIO_ACCENTS[0];
+    document.documentElement.style.setProperty('--accent', theme.hex);
+    document.documentElement.style.setProperty('--accent-rgb', theme.rgb);
+  }, [state.accentId]);
+
+  const setAccentId = useCallback((accentId) => {
+    if (!STUDIO_ACCENTS.some((a) => a.id === accentId)) return;
+    setState((prev) => ({ ...prev, accentId }));
+  }, []);
 
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
@@ -348,12 +369,14 @@ export function useProgress() {
     seenIds: state.seenIds,
     customActivities: state.customActivities,
     soundEnabled: state.soundEnabled,
+    accentId: state.accentId,
     totalCompleted: state.history.length,
     currentStreak,
     longestStreak,
     todayCompletedCount,
     achievements,
     calendarDays,
+    setAccentId,
     toggleSound,
     markSeen,
     acceptChallenge,

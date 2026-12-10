@@ -1,10 +1,6 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import { FLOATING_WORDS } from '../data/floatingWords';
 
-/**
- * Generates deterministic-feeling but organic initial physics & typographic
- * depth properties for each floating DOM word.
- */
 function createWordConfigs(words, width, height) {
   const isMobile = width < 640;
   const count = isMobile ? Math.min(22, words.length) : words.length;
@@ -15,7 +11,6 @@ function createWordConfigs(words, width, height) {
     ? [14, 17, 20, 24, 30, 36]
     : [15, 20, 26, 34, 44, 56, 68];
 
-  // Distribute words across a soft grid with random jitter so they fill the viewport organically
   const cols = isMobile ? 3 : 6;
   const rows = Math.ceil(count / cols);
 
@@ -28,12 +23,11 @@ function createWordConfigs(words, width, height) {
     const x = col * cellW + cellW * (0.15 + Math.random() * 0.7);
     const y = row * cellH + cellH * (0.15 + Math.random() * 0.7);
 
-    const depth = 0.35 + Math.random() * 0.85; // 0.35 (far) to 1.2 (near)
+    const depth = 0.35 + Math.random() * 0.85;
     const sizeIdx = Math.floor(Math.pow(Math.random(), 1.35) * sizePool.length);
     const fontSize = sizePool[sizeIdx];
     const fontWeight = fontWeights[Math.floor(Math.random() * fontWeights.length)];
 
-    // Lighter opacity for giant words so they create atmospheric depth without clutter
     const baseOpacity =
       fontSize >= 48
         ? 0.06 + Math.random() * 0.06
@@ -64,7 +58,6 @@ function createWordConfigs(words, width, height) {
       phaseOffset: Math.random() * Math.PI * 2,
       waveFreq: 0.0004 + Math.random() * 0.0005,
       isAccentFlash: i % 5 === 0,
-      letterSpacing: fontWeight <= 400 ? '0.18em' : '0.04em',
       isOutline: i % 9 === 0,
     };
   });
@@ -89,7 +82,6 @@ export default function FloatingWords({ phase }) {
     const prevPhase = phaseRef.current;
     phaseRef.current = phase;
 
-    // Trigger energetic chaos impulse when entering 'chaos'
     if (phase === 'chaos' && prevPhase !== 'chaos') {
       chaosStartRef.current = performance.now();
       const width = window.innerWidth;
@@ -101,7 +93,6 @@ export default function FloatingWords({ phase }) {
         const dx = w.x - cx;
         const dy = w.y - cy;
         const dist = Math.hypot(dx, dy) || 1;
-        // Swirl tangentially + pull inward slightly for kinetic jumble
         const dir = idx % 2 === 0 ? 1 : -1;
         const tangentX = (-dy / dist) * dir;
         const tangentY = (dx / dist) * dir;
@@ -163,6 +154,20 @@ export default function FloatingWords({ phase }) {
       const cy = height / 2;
       const chaosElapsed = now - chaosStartRef.current;
 
+      // Find the single closest word to cursor during idle for crisp hover focus
+      let nearestIdx = -1;
+      let nearestDist = 185;
+      if (pointer.active && currentPhase === 'idle' && !prefersReduced) {
+        for (let i = 0; i < stateRef.current.length; i += 1) {
+          const w = stateRef.current[i];
+          const d = Math.hypot(w.x - pointer.x, w.y - pointer.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestIdx = i;
+          }
+        }
+      }
+
       for (let i = 0; i < stateRef.current.length; i += 1) {
         const w = stateRef.current[i];
         const el = wordElsRef.current[i];
@@ -170,17 +175,14 @@ export default function FloatingWords({ phase }) {
 
         if (!prefersReduced) {
           if (currentPhase === 'chaos') {
-            // Swirling chaotic convergence with energetic jitter
             const dx = cx - w.x;
             const dy = cy - w.y;
             const dist = Math.hypot(dx, dy) || 1;
             const swirlDir = i % 2 === 0 ? 1 : -1;
 
-            // Gentle inward gravity + tangential spin so words cross, overlap, and jumble
             w.vx += (dx / dist) * 0.62 + (-dy / dist) * 0.55 * swirlDir;
             w.vy += (dy / dist) * 0.62 + (dx / dist) * 0.55 * swirlDir;
 
-            // Keep velocity high and lively during chaos
             w.vx *= 0.965;
             w.vy *= 0.965;
 
@@ -189,17 +191,15 @@ export default function FloatingWords({ phase }) {
             w.rotation += w.vr;
             w.scale = 1 + Math.sin(chaosElapsed * 0.012 + w.phaseOffset) * 0.22;
 
-            // Pulse opacity & electric lime glints during chaos
             const targetOp = Math.min(0.68, w.baseOpacity * 2.8 + 0.14);
             w.currentOpacity += (targetOp - w.currentOpacity) * 0.14;
 
             if (w.isAccentFlash && Math.sin(now * 0.018 + i) > 0.25) {
-              el.style.color = '#C8FF00';
+              el.style.color = 'var(--accent)';
             } else {
               el.style.color = w.isOutline ? 'transparent' : '#F4F4F0';
             }
           } else {
-            // Smoothly return to organic drift
             const waveX = Math.sin(now * w.waveFreq + w.phaseOffset) * 0.18 * w.depth;
             const waveY = Math.cos(now * w.waveFreq * 0.85 + w.phaseOffset) * 0.18 * w.depth;
 
@@ -207,14 +207,16 @@ export default function FloatingWords({ phase }) {
             w.vx += (w.baseVx * speedMult + waveX - w.vx) * 0.04;
             w.vy += (w.baseVy * speedMult + waveY - w.vy) * 0.04;
 
-            // Subtle mouse repulsion & organic response
+            const isFocused = i === nearestIdx;
+
             if (pointer.active && currentPhase === 'idle') {
               const mdx = w.x - pointer.x;
               const mdy = w.y - pointer.y;
               const mDist = Math.hypot(mdx, mdy);
               const radius = 210;
               if (mDist < radius && mDist > 1) {
-                const force = Math.pow(1 - mDist / radius, 2) * 2.4 * w.depth;
+                const force =
+                  Math.pow(1 - mDist / radius, 2) * (isFocused ? 1.05 : 2.35) * w.depth;
                 w.vx += (mdx / mDist) * force;
                 w.vy += (mdy / mDist) * force;
               }
@@ -223,31 +225,36 @@ export default function FloatingWords({ phase }) {
             w.x += w.vx;
             w.y += w.vy;
 
-            // Gently settle rotation back toward subtle editorial angle
             w.vr *= 0.92;
             w.rotation += w.vr;
             w.rotation *= 0.992;
-            w.scale += (1 - w.scale) * 0.08;
 
-            // Seamless viewport wrap-around
+            const targetScale = isFocused ? 1.08 : 1;
+            w.scale += (targetScale - w.scale) * 0.09;
+
             if (w.x < -pad) w.x = width + pad * 0.7;
             if (w.x > width + pad) w.x = -pad * 0.7;
             if (w.y < -pad) w.y = height + pad * 0.7;
             if (w.y > height + pad) w.y = -pad * 0.7;
 
-            // Target opacity based on phase
             const targetOp =
               currentPhase === 'idle'
-                ? w.baseOpacity
+                ? isFocused
+                  ? Math.min(0.62, w.baseOpacity + 0.34)
+                  : w.baseOpacity
                 : currentPhase === 'emerging'
                   ? w.baseOpacity * 0.22
                   : w.baseOpacity * 0.28;
 
-            w.currentOpacity += (targetOp - w.currentOpacity) * 0.08;
-            el.style.color = w.isOutline ? 'transparent' : '#F4F4F0';
+            w.currentOpacity += (targetOp - w.currentOpacity) * 0.1;
+
+            if (isFocused && !w.isOutline) {
+              el.style.color = 'var(--accent)';
+            } else {
+              el.style.color = w.isOutline ? 'transparent' : '#F4F4F0';
+            }
           }
         } else {
-          // Reduced motion fallback
           const targetOp = currentPhase === 'idle' ? w.baseOpacity : w.baseOpacity * 0.25;
           w.currentOpacity += (targetOp - w.currentOpacity) * 0.1;
         }
@@ -269,7 +276,6 @@ export default function FloatingWords({ phase }) {
     };
   }, [wordsList]);
 
-  // Initial static style attributes per word
   const staticStyles = useMemo(() => {
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
     const sizePool = isMobile
@@ -304,7 +310,7 @@ export default function FloatingWords({ phase }) {
             wordElsRef.current[index] = el;
           }}
           style={staticStyles[index]}
-          className="kinetic-word fixed top-0 left-0 font-display uppercase whitespace-nowrap leading-none"
+          className="kinetic-word fixed top-0 left-0 font-display uppercase whitespace-nowrap leading-none transition-colors duration-300"
         >
           {word}
         </span>

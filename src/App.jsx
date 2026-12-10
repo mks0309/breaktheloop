@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion';
 import { CalendarCheck, Shuffle, SlidersHorizontal, Sparkles } from 'lucide-react';
 import FloatingWords from './components/FloatingWords';
+import AmbientStage from './components/AmbientStage';
 import Navbar from './components/Navbar';
 import ComfortZoneMeter from './components/ComfortZoneMeter';
 import ChallengeReveal from './components/ChallengeReveal';
@@ -17,7 +18,7 @@ import {
   pickActivity,
 } from './data/activities';
 import { getDailyQuote } from './data/quotes';
-import { useProgress } from './hooks/useProgress';
+import { STUDIO_ACCENTS, useProgress } from './hooks/useProgress';
 import {
   playAccept,
   playChaosSequence,
@@ -27,13 +28,15 @@ import {
 } from './utils/sound';
 import { downloadStoryCard } from './utils/storyCard';
 
-/**
- * Phases of the core signature interaction:
- * - 'idle'     : Homepage with organic floating words + central CTA
- * - 'chaos'    : 1.35s energetic kinetic vortex where words accelerate & jumble
- * - 'emerging' : 0.95s dramatic emergence of the 3-5 selected keywords
- * - 'revealed' : Full editorial Activity Reveal screen
- */
+function getDayOfYearMeta(date = new Date()) {
+  const year = date.getFullYear();
+  const start = new Date(year, 0, 0);
+  const diff = date - start;
+  const day = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  return { day, total: isLeap ? 366 : 365, year };
+}
+
 export default function App() {
   const [phase, setPhase] = useState('idle');
   const [difficulty, setDifficulty] = useState('moderate');
@@ -50,9 +53,10 @@ export default function App() {
 
   const timersRef = useRef([]);
   const dailyQuote = useMemo(() => getDailyQuote(), []);
+  const yearMeta = useMemo(() => getDayOfYearMeta(), []);
 
   const progress = useProgress();
-  const { soundEnabled } = progress;
+  const { soundEnabled, accentId } = progress;
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => clearTimeout(id));
@@ -200,7 +204,7 @@ export default function App() {
     Boolean(progress.activeChallenge) &&
     progress.activeChallenge.id === currentActivity.id;
 
-  // Keyboard-First Shortcuts (disabled while typing in inputs/textareas)
+  // Keyboard-First Shortcuts
   useEffect(() => {
     const onKeyDown = (e) => {
       const tag = e.target?.tagName?.toLowerCase();
@@ -258,8 +262,9 @@ export default function App() {
       {/* Signature Floating Kinetic Words Layer */}
       <FloatingWords phase={phase} />
 
-      {/* Atmospheric Vignette + Subtle Film Grain */}
+      {/* Atmospheric Vignette + Architectural Swiss Framing + Lazy Spotlight + Grain */}
       <div className="ambient-vignette" aria-hidden="true" />
+      <AmbientStage />
       <div className="noise-overlay" aria-hidden="true" />
 
       {/* Minimalist Top Navigation */}
@@ -296,47 +301,59 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, scale: 0.96, filter: 'blur(6px)' }}
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-              className="flex-1 flex flex-col items-center justify-center px-5 sm:px-8 pt-24 pb-28 text-center"
+              className="flex-1 flex flex-col items-center justify-center px-5 sm:px-14 pt-24 pb-28 text-center"
             >
-              {/* Core Headline */}
-              <motion.h1
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                className="font-display text-3xl sm:text-5xl md:text-6xl lg:text-[4.25rem] font-bold tracking-tightest leading-[1.04] max-w-4xl text-ink-primary"
-              >
-                YOU DON&apos;T NEED ANOTHER PLAN.
-                <br />
-                <span className="text-ink-primary/90">YOU NEED TO DO SOMETHING</span>
-                <span className="text-lime-electric">.</span>
-              </motion.h1>
+              {/* Masked Editorial Line-by-Line Hero Reveal */}
+              <h1 className="font-display text-3xl sm:text-5xl md:text-6xl lg:text-[4.35rem] font-bold tracking-tightest leading-[1.05] max-w-4xl text-ink-primary">
+                <span className="block overflow-hidden pb-1">
+                  <motion.span
+                    initial={{ y: '108%' }}
+                    animate={{ y: '0%' }}
+                    transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+                    className="block"
+                  >
+                    YOU DON&apos;T NEED ANOTHER PLAN.
+                  </motion.span>
+                </span>
+                <span className="block overflow-hidden pb-1">
+                  <motion.span
+                    initial={{ y: '108%' }}
+                    animate={{ y: '0%' }}
+                    transition={{ delay: 0.12, duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+                    className="block text-ink-primary/90"
+                  >
+                    YOU NEED TO DO SOMETHING
+                    <span className="text-lime-electric">.</span>
+                  </motion.span>
+                </span>
+              </h1>
 
               {/* Supporting Copy */}
               <motion.p
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.14, duration: 0.6 }}
+                transition={{ delay: 0.26, duration: 0.6 }}
                 className="mt-5 sm:mt-6 font-sans text-sm sm:text-base text-ink-muted tracking-wide"
               >
                 Stop thinking. Start doing.
               </motion.p>
 
-              {/* Main Central CTA with Magnetic Pull */}
+              {/* Main Central CTA with Magnetic Pull + Hover Sheen */}
               <motion.div
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.24, duration: 0.6 }}
+                transition={{ delay: 0.34, duration: 0.6 }}
                 className="mt-9 sm:mt-11 flex flex-col items-center gap-4"
               >
                 <MagneticButton
                   type="button"
                   onClick={() => triggerChallengeSequence({ surprise: false })}
-                  className="group relative inline-flex items-center justify-center gap-3 px-8 sm:px-11 py-4 sm:py-5 rounded-full bg-lime-electric text-obsidian font-display text-sm sm:text-base font-bold tracking-[0.14em] uppercase hover:bg-white active:scale-[0.98] shadow-[0_0_50px_rgba(200,255,0,0.22)] hover:shadow-[0_0_65px_rgba(200,255,0,0.4)] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-obsidian"
+                  className="cta-sheen group relative inline-flex items-center justify-center gap-3 px-8 sm:px-11 py-4 sm:py-5 rounded-full bg-lime-electric text-obsidian font-display text-sm sm:text-base font-bold tracking-[0.14em] uppercase hover:bg-white active:scale-[0.98] shadow-[0_0_50px_rgb(var(--accent-rgb)/0.22)] hover:shadow-[0_0_68px_rgb(var(--accent-rgb)/0.38)] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-obsidian"
                 >
                   <span>WHAT WILL YOU DO TODAY?</span>
                 </MagneticButton>
 
-                {/* Minimal Secondary Controls: Surprise Me · Today's Official · Tune */}
+                {/* Minimal Secondary Controls: Surprise Me · Daily Official · Tune */}
                 <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">
                   <button
                     type="button"
@@ -397,7 +414,6 @@ export default function App() {
                     className="overflow-hidden w-full max-w-xl mt-6"
                   >
                     <div className="p-5 rounded-2xl bg-[#0D0D11]/88 border border-white/[0.08] backdrop-blur-md space-y-5">
-                      {/* Comfort Zone Meter Selector */}
                       <div>
                         <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
                           COMFORT ZONE METER
@@ -412,7 +428,6 @@ export default function App() {
                         />
                       </div>
 
-                      {/* Time Window Selector */}
                       <div>
                         <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
                           TIME AVAILABLE
@@ -441,7 +456,6 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Category Selector */}
                       <div>
                         <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-ink-faint mb-2.5">
                           CATEGORY
@@ -564,7 +578,7 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {/* Minimalist Fixed Bottom Bar (Idle only, keeps Reveal clean) */}
+      {/* Minimalist Fixed Bottom Bar: Tagline + Daily Quote + Day Index + 3-Dot Accent Swatch */}
       <AnimatePresence>
         {phase === 'idle' && (
           <motion.footer
@@ -572,14 +586,56 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
             transition={{ duration: 0.35 }}
-            className="fixed bottom-0 left-0 right-0 z-20 px-5 sm:px-10 py-5 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-2 pointer-events-none"
+            className="fixed bottom-0 left-0 right-0 z-20 px-5 sm:px-14 py-5 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-2.5 pointer-events-none"
           >
-            <p className="font-mono text-[10px] sm:text-[11px] tracking-[0.22em] uppercase text-ink-faint">
-              ONE DAY. ONE ACTION. A DIFFERENT YOU.
-            </p>
-            <p className="font-sans text-[11px] sm:text-xs text-ink-muted/80 italic text-center sm:text-right max-w-md truncate">
-              “{dailyQuote}”
-            </p>
+            <div className="flex items-center gap-3">
+              <p className="font-mono text-[10px] sm:text-[11px] tracking-[0.22em] uppercase text-ink-faint">
+                ONE DAY. ONE ACTION. A DIFFERENT YOU.
+              </p>
+              <span className="hidden lg:inline text-white/15" aria-hidden="true">
+                ·
+              </span>
+              <span className="hidden lg:inline font-mono text-[10px] tracking-[0.18em] uppercase text-ink-faint tabular-nums">
+                DAY {String(yearMeta.day).padStart(3, '0')} / {yearMeta.total}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <p className="font-sans text-[11px] sm:text-xs text-ink-muted/80 italic text-center sm:text-right max-w-sm truncate">
+                “{dailyQuote}”
+              </p>
+
+              {/* 3-Dot Studio Accent Swatch */}
+              <div
+                role="radiogroup"
+                aria-label="Accent color"
+                className="pointer-events-auto flex items-center gap-1.5 pl-3 border-l border-white/[0.08]"
+              >
+                {STUDIO_ACCENTS.map((swatch) => {
+                  const active = swatch.id === accentId;
+                  return (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={swatch.label}
+                      title={swatch.label}
+                      onClick={() => {
+                        progress.setAccentId(swatch.id);
+                        playMicroClick(soundEnabled);
+                      }}
+                      className={`w-2.5 h-2.5 rounded-full transition-transform duration-200 ${
+                        active
+                          ? 'scale-125 ring-2 ring-white/40 ring-offset-2 ring-offset-obsidian'
+                          : 'opacity-45 hover:opacity-90'
+                      }`}
+                      style={{ backgroundColor: swatch.hex }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
           </motion.footer>
         )}
       </AnimatePresence>

@@ -8,8 +8,8 @@ export default {
         charcoal: '#111115',
         surface: '#16161B',
         lime: {
-          electric: '#C8FF00',
-          dim: '#A3D100',
+          electric: 'rgb(var(--accent-rgb) / <alpha-value>)',
+          dim: 'rgb(var(--accent-rgb) / 0.8)',
         },
         ink: {
           primary: '#F4F4F0',

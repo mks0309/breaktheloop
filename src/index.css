@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --accent: #c8ff00;
+  --accent-rgb: 200 255 0;
+}
+
 @layer base {
   html,
   body,
@@ -11,6 +16,11 @@
     color: #f4f4f0;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: #08080a;
   }
 }
 
@@ -32,10 +42,38 @@
   z-index: 1;
   background: radial-gradient(
     circle at 50% 45%,
-    rgba(200, 255, 0, 0.035) 0%,
+    rgb(var(--accent-rgb) / 0.035) 0%,
     rgba(8, 8, 10, 0.25) 45%,
-    rgba(8, 8, 10, 0.85) 100%
+    rgba(8, 8, 10, 0.86) 100%
   );
+}
+
+/* Subtle tactile hover light-sheen for primary CTA */
+.cta-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.cta-sheen::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -130%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  transition: left 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.cta-sheen:hover::after {
+  left: 165%;
 }
 
 /* Clean custom scrollbar for drawers */
@@ -54,7 +92,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(200, 255, 0, 0.45);
+  background: rgb(var(--accent-rgb) / 0.45);
 }
 
 /* Hardware acceleration hint for floating words */
@@ -67,5 +105,8 @@
 @media (prefers-reduced-motion: reduce) {
   .kinetic-word {
     transition: opacity 0.4s ease;
+  }
+  .cta-sheen::after {
+    display: none;
   }
 }
