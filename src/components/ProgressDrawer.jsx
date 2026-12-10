@@ -397,10 +397,19 @@ export default function ProgressDrawer({
                         <p className="font-sans text-xs text-ink-muted leading-relaxed">
                           {entry.mission}
                         </p>
-                        {entry.reflection && (
-                          <p className="mt-2.5 pt-2 border-t border-white/[0.06] font-sans text-xs italic text-ink-primary/80">
-                            “{entry.reflection}”
-                          </p>
+                        {(entry.shiftTag || entry.reflection) && (
+                          <div className="mt-2.5 pt-2 border-t border-white/[0.06] space-y-1.5">
+                            {entry.shiftTag && (
+                              <span className="inline-block px-2 py-0.5 rounded-full bg-lime-electric/10 text-lime-electric font-mono text-[9px] tracking-[0.14em] uppercase">
+                                {entry.shiftTag}
+                              </span>
+                            )}
+                            {entry.reflection && (
+                              <p className="font-sans text-xs italic text-ink-primary/80">
+                                “{entry.reflection}”
+                              </p>
+                            )}
+                          </div>
                         )}
                       </li>
                     ))}
