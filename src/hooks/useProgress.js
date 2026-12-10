@@ -24,24 +24,14 @@ function getPreviousDateKey(dateKey) {
 
 function computeStreaks(completedDatesSet) {
   if (!completedDatesSet || completedDatesSet.size === 0) {
-    return { currentStreak: 0, longestStreak: 0 };
+    return { currentStreak: 0, longestStreak: 0, graceShields: 0, shieldActive: false };
   }
 
   const today = getLocalDateKey();
   const yesterday = getPreviousDateKey(today);
+  const twoDaysAgo = getPreviousDateKey(yesterday);
 
-  let currentStreak = 0;
-  let cursor = completedDatesSet.has(today)
-    ? today
-    : completedDatesSet.has(yesterday)
-      ? yesterday
-      : null;
-
-  while (cursor && completedDatesSet.has(cursor)) {
-    currentStreak += 1;
-    cursor = getPreviousDateKey(cursor);
-  }
-
+  // Calculate raw longest streak across all recorded dates
   const sorted = Array.from(completedDatesSet).sort();
   let longestStreak = 0;
   let run = 0;
@@ -57,7 +47,44 @@ function computeStreaks(completedDatesSet) {
     prev = key;
   }
 
-  return { currentStreak, longestStreak };
+  // Earn 1 Grace Shield for every 7-day streak achieved (max 2 banked)
+  const graceShields = Math.min(2, Math.floor(longestStreak / 7));
+
+  // Walk backward from today (or yesterday, or 2 days ago if a Grace Shield protects a single gap)
+  let currentStreak = 0;
+  let shieldActive = false;
+  let cursor = null;
+
+  if (completedDatesSet.has(today)) {
+    cursor = today;
+  } else if (completedDatesSet.has(yesterday)) {
+    cursor = yesterday;
+  } else if (graceShields > 0 && completedDatesSet.has(twoDaysAgo)) {
+    cursor = twoDaysAgo;
+    shieldActive = true;
+  }
+
+  let remainingBridges = shieldActive ? Math.max(0, graceShields - 1) : graceShields;
+
+  while (cursor) {
+    if (completedDatesSet.has(cursor)) {
+      currentStreak += 1;
+      cursor = getPreviousDateKey(cursor);
+    } else if (remainingBridges > 0 && completedDatesSet.has(getPreviousDateKey(cursor))) {
+      remainingBridges -= 1;
+      shieldActive = true;
+      cursor = getPreviousDateKey(cursor);
+    } else {
+      break;
+    }
+  }
+
+  return {
+    currentStreak,
+    longestStreak: Math.max(longestStreak, currentStreak),
+    graceShields,
+    shieldActive,
+  };
 }
 
 function loadInitialState() {
@@ -284,7 +311,7 @@ export function useProgress() {
     return new Set(state.history.map((item) => item.dateKey));
   }, [state.history]);
 
-  const { currentStreak, longestStreak } = useMemo(
+  const { currentStreak, longestStreak, graceShields, shieldActive } = useMemo(
     () => computeStreaks(completedDatesSet),
     [completedDatesSet]
   );
@@ -374,6 +401,8 @@ export function useProgress() {
     totalCompleted: state.history.length,
     currentStreak,
     longestStreak,
+    graceShields,
+    shieldActive,
     todayCompletedCount,
     achievements,
     calendarDays,

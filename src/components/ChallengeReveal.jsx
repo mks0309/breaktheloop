@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  ArrowDownRight,
   ArrowUpRight,
   Check,
   Clock,
@@ -22,8 +23,10 @@ import ComfortZoneMeter from './ComfortZoneMeter';
 import ScrambleText from './ScrambleText';
 import { startAmbientBed, stopAmbientBed } from '../utils/sound';
 
+const DEFAULT_TITLE = 'BREAK THE LOOP. — Daily Comfort Zone Breaker';
 const HOLD_MS = 620;
 const IGNITION_SECONDS = 120;
+const SWIPE_THRESHOLD = 85;
 const SHIFT_TAGS = ['HARD TO START', 'GLAD I DID IT', 'ELECTRIC'];
 const AMBIENT_MODES = [
   { id: 'off', label: 'SILENCE' },
@@ -39,6 +42,7 @@ export default function ChallengeReveal({
   onComplete,
   onNotToday,
   onMakeHarder,
+  onShrinkIt,
   onShare,
   onDareFriend,
   onDownloadPoster,
@@ -57,6 +61,9 @@ export default function ChallengeReveal({
   const holdRafRef = useRef(null);
   const holdStartRef = useRef(0);
   const holdLockedRef = useRef(false);
+
+  const [swipeX, setSwipeX] = useState(0);
+  const touchStartRef = useRef(null);
 
   useEffect(() => {
     setElapsedSec(0);
@@ -97,10 +104,31 @@ export default function ChallengeReveal({
     return () => clearInterval(interval);
   }, [isAccepted, isCompletedJustNow]);
 
+  // Live browser tab timer while a mission is active
+  useEffect(() => {
+    if (!isAccepted || isCompletedJustNow) {
+      document.title = DEFAULT_TITLE;
+      return undefined;
+    }
+    const fmt = (sec) => {
+      const mins = Math.floor(sec / 60);
+      const rem = sec % 60;
+      return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    };
+    document.title =
+      ignitionRemaining !== null
+        ? `⚡ ${fmt(ignitionRemaining)} · IGNITION`
+        : `▶ ${fmt(elapsedSec)} · BREAK THE LOOP.`;
+    return () => {
+      document.title = DEFAULT_TITLE;
+    };
+  }, [isAccepted, isCompletedJustNow, elapsedSec, ignitionRemaining]);
+
   useEffect(() => {
     return () => {
       if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
       stopAmbientBed();
+      document.title = DEFAULT_TITLE;
     };
   }, []);
 
@@ -148,7 +176,51 @@ export default function ChallengeReveal({
     }
   };
 
+  const canSwipe = !isAccepted && !isCompletedJustNow && !zenMode;
+
+  const handleTouchStart = (e) => {
+    if (!canSwipe || !e.touches?.[0]) return;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      horizontal: false,
+    };
+  };
+
+  const handleTouchMove = (e) => {
+    if (!canSwipe || !touchStartRef.current || !e.touches?.[0]) return;
+    const dx = e.touches[0].clientX - touchStartRef.current.x;
+    const dy = e.touches[0].clientY - touchStartRef.current.y;
+    if (!touchStartRef.current.horizontal) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        touchStartRef.current.horizontal = true;
+      } else if (Math.abs(dy) > 12) {
+        touchStartRef.current = null;
+        return;
+      }
+    }
+    if (touchStartRef.current?.horizontal) {
+      setSwipeX(Math.max(-140, Math.min(140, dx)));
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (!canSwipe) {
+      setSwipeX(0);
+      touchStartRef.current = null;
+      return;
+    }
+    if (swipeX > SWIPE_THRESHOLD) {
+      onAccept();
+    } else if (swipeX < -SWIPE_THRESHOLD) {
+      onNotToday();
+    }
+    setSwipeX(0);
+    touchStartRef.current = null;
+  };
+
   const isMaxDifficulty = activity.difficulty === 'bold';
+  const canShrink = Boolean(onShrinkIt) && (activity.estimatedMinutes > 10 || activity.difficulty !== 'easy');
 
   // Full-Screen Distraction-Free Zen Active Mission View (+ 2:00 Ignition + Procedural Ambient Bed)
   if (zenMode && isAccepted && !isCompletedJustNow) {
@@ -296,8 +368,33 @@ export default function ChallengeReveal({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -16 }}
       transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      style={
+        swipeX !== 0
+          ? {
+              transform: `translate3d(${swipeX * 0.42}px, 0, 0) rotate(${swipeX * 0.022}deg)`,
+              transition: 'none',
+            }
+          : { transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' }
+      }
       className="relative z-20 w-full max-w-3xl mx-auto px-5 sm:px-8 py-24 sm:py-28 flex flex-col justify-center min-h-[100dvh]"
     >
+      {/* Subtle Mobile Swipe Direction Indicator */}
+      {Math.abs(swipeX) > 28 && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full font-mono text-[11px] font-semibold tracking-[0.18em] uppercase border ${
+            swipeX > 0
+              ? 'bg-lime-electric text-obsidian border-lime-electric'
+              : 'bg-obsidian/90 text-ink-muted border-white/20'
+          }`}
+        >
+          {swipeX > 0 ? "I'M IN →" : '← NOT TODAY'}
+        </div>
+      )}
       {/* Kinetic Completion Ring Pulse */}
       <AnimatePresence>
         {isCompletedJustNow && (
@@ -685,11 +782,26 @@ export default function ChallengeReveal({
                 <TrendingUp className="w-3.5 h-3.5" />
                 <span>{isMaxDifficulty ? 'ANOTHER BOLD ONE' : 'MAKE IT HARDER'}</span>
               </button>
+
+              {canShrink && (
+                <button
+                  type="button"
+                  onClick={onShrinkIt}
+                  title="Swap to a 5–10 minute easy action in this category"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-4 rounded-full border border-white/15 text-ink-muted font-mono text-xs tracking-[0.15em] uppercase hover:border-white/40 hover:text-ink-primary transition-all active:scale-[0.98]"
+                >
+                  <ArrowDownRight className="w-3.5 h-3.5" />
+                  <span>SHRINK IT</span>
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <span className="hidden sm:inline font-mono text-[10px] tracking-[0.14em] uppercase text-ink-faint">
                 HOLD OR PRESS [A] ACCEPT · [R] SWAP · [H] HARDER
+              </span>
+              <span className="sm:hidden font-mono text-[10px] tracking-[0.14em] uppercase text-ink-faint">
+                SWIPE RIGHT TO ACCEPT · LEFT TO SKIP
               </span>
 
               <div className="flex flex-wrap items-center gap-4 sm:gap-5 ml-auto">

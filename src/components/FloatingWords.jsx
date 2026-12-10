@@ -310,7 +310,7 @@ export default function FloatingWords({ phase, onSelectWord }) {
           type="button"
           tabIndex={-1}
           disabled={!interactive}
-          onClick={() => interactive && onSelectWord(word)}
+          onClick={(e) => interactive && onSelectWord(word, { x: e.clientX, y: e.clientY })}
           title={interactive ? `Pull a challenge around "${word}"` : undefined}
           ref={(el) => {
             wordElsRef.current[index] = el;

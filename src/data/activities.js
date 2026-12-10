@@ -157,6 +157,36 @@ export function pickActivityByWord(word, { excludeIds = [], customActivities = [
   return { ...chosen, seededWord: upper };
 }
 
+/**
+ * Picks a tiny 5–10 minute easy challenge in the same category (for high-resistance days).
+ */
+export function pickTinyActivity({ category, excludeIds = [], customActivities = [] } = {}) {
+  const all = [...ACTIVITIES, ...customActivities];
+  const isTiny = (item) => item.difficulty === 'easy' && item.estimatedMinutes <= 10;
+
+  let pool = all.filter(
+    (item) => (!category || category === 'Random' || item.category === category) && isTiny(item)
+  );
+  if (pool.length === 0) {
+    pool = all.filter(
+      (item) =>
+        (!category || category === 'Random' || item.category === category) &&
+        item.difficulty === 'easy' &&
+        item.estimatedMinutes <= 15
+    );
+  }
+  if (pool.length === 0) {
+    pool = all.filter(isTiny);
+  }
+  if (pool.length === 0) {
+    pool = all.filter((item) => item.difficulty === 'easy');
+  }
+
+  const unseen = pool.filter((item) => !excludeIds.includes(item.id));
+  const candidates = unseen.length > 0 ? unseen : pool;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
 export function pickActivity({
   category = 'Random',
   difficulty = 'moderate',

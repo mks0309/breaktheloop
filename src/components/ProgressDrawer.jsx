@@ -9,6 +9,7 @@ import {
   Plus,
   Receipt,
   RotateCcw,
+  Shield,
   Trash2,
   Trophy,
   Upload,
@@ -24,6 +25,8 @@ export default function ProgressDrawer({
   onClose,
   currentStreak,
   longestStreak,
+  graceShields = 0,
+  shieldActive = false,
   totalCompleted,
   history,
   calendarDays,
@@ -143,6 +146,15 @@ export default function ProgressDrawer({
                     {currentStreak}
                     <span className="text-xs font-mono font-normal text-ink-muted ml-1">d</span>
                   </p>
+                  {(shieldActive || graceShields > 0) && (
+                    <span
+                      title="1 Grace Shield earned per 7-day streak (max 2) — bridges a single missed day"
+                      className="mt-1.5 inline-flex items-center gap-1 font-mono text-[9px] tracking-[0.12em] uppercase text-lime-electric/90"
+                    >
+                      <Shield className="w-2.5 h-2.5" />
+                      {shieldActive ? 'SHIELD ACTIVE' : `${graceShields} SHIELD${graceShields > 1 ? 'S' : ''}`}
+                    </span>
+                  )}
                 </div>
 
                 <div className="p-4 rounded-xl bg-white/[0.025] border border-white/[0.06]">

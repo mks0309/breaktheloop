@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CalendarCheck, Shuffle, SlidersHorizontal, Sparkles } from 'lucide-react';
 import FloatingWords from './components/FloatingWords';
 import AmbientStage from './components/AmbientStage';
+import ClickShockwave from './components/ClickShockwave';
 import EntranceCurtain from './components/EntranceCurtain';
 import Navbar from './components/Navbar';
 import ComfortZoneMeter from './components/ComfortZoneMeter';
@@ -21,6 +22,7 @@ import {
   getNextDifficulty,
   pickActivity,
   pickActivityByWord,
+  pickTinyActivity,
 } from './data/activities';
 import { getDailyQuote } from './data/quotes';
 import { STUDIO_ACCENTS, useProgress } from './hooks/useProgress';
@@ -57,6 +59,7 @@ export default function App() {
   const [isProgressOpen, setIsProgressOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const [shockwave, setShockwave] = useState(null);
 
   const timersRef = useRef([]);
   const dailyQuote = useMemo(() => getDailyQuote(), []);
@@ -110,6 +113,27 @@ export default function App() {
     }
   }, []);
 
+  const fireShockwave = useCallback((origin) => {
+    const x =
+      typeof origin?.x === 'number' && origin.x > 0
+        ? origin.x
+        : typeof window !== 'undefined'
+          ? window.innerWidth / 2
+          : 0;
+    const y =
+      typeof origin?.y === 'number' && origin.y > 0
+        ? origin.y
+        : typeof window !== 'undefined'
+          ? window.innerHeight / 2
+          : 0;
+    const id = Date.now() + Math.random();
+    setShockwave({ x, y, id });
+    const t = setTimeout(() => {
+      setShockwave((prev) => (prev && prev.id === id ? null : prev));
+    }, 780);
+    timersRef.current.push(t);
+  }, []);
+
   const triggerChallengeSequence = useCallback(
     ({
       overrideCategory,
@@ -117,10 +141,12 @@ export default function App() {
       overrideTime,
       overrideEnergy,
       seededWord,
+      origin,
       surprise = false,
       dailyOfficial = false,
     } = {}) => {
       clearTimers();
+      fireShockwave(origin);
 
       const excludeIds = [
         ...progress.seenIds,
@@ -164,7 +190,7 @@ export default function App() {
 
       timersRef.current.push(t1, t2);
     },
-    [category, difficulty, timeWindow, energyState, currentActivity, progress, clearTimers, soundEnabled]
+    [category, difficulty, timeWindow, energyState, currentActivity, progress, clearTimers, fireShockwave, soundEnabled]
   );
 
   const handleGoHome = useCallback(() => {
@@ -214,6 +240,25 @@ export default function App() {
       surprise: false,
     });
   }, [currentActivity, difficulty, category, timeWindow, triggerChallengeSequence]);
+
+  const handleShrinkIt = useCallback(() => {
+    const excludeIds = [
+      ...progress.seenIds,
+      ...(currentActivity ? [currentActivity.id] : []),
+    ];
+    const tiny = pickTinyActivity({
+      category: currentActivity?.category || category,
+      excludeIds,
+      customActivities: progress.customActivities,
+    });
+    if (!tiny) return;
+    clearTimers();
+    progress.markSeen(tiny.id);
+    setCurrentActivity(tiny);
+    setCompletedJustNow(false);
+    playEmerge(soundEnabled);
+    showToast(`Shrunk to ${tiny.estimatedMinutes} min.`);
+  }, [currentActivity, category, progress, clearTimers, soundEnabled, showToast]);
 
   const handleChallengeBlindSpot = useCallback(
     (blindCategory) => {
@@ -377,8 +422,11 @@ export default function App() {
       {/* Signature Playable Floating Kinetic Words Layer */}
       <FloatingWords
         phase={phase}
-        onSelectWord={(word) => triggerChallengeSequence({ seededWord: word })}
+        onSelectWord={(word, origin) => triggerChallengeSequence({ seededWord: word, origin })}
       />
+
+      {/* Click-Origin Radial Shockwave */}
+      <ClickShockwave shockwave={shockwave} />
 
       {/* Atmospheric Vignette + Architectural Swiss Framing + 1px Year Line + Lazy Spotlight + Grain */}
       <div className="ambient-vignette" aria-hidden="true" />
@@ -476,7 +524,12 @@ export default function App() {
               >
                 <MagneticButton
                   type="button"
-                  onClick={() => triggerChallengeSequence({ surprise: false })}
+                  onClick={(e) =>
+                    triggerChallengeSequence({
+                      surprise: false,
+                      origin: { x: e.clientX, y: e.clientY },
+                    })
+                  }
                   className="cta-sheen group relative inline-flex items-center justify-center gap-3 px-8 sm:px-11 py-4 sm:py-5 rounded-full bg-lime-electric text-obsidian font-display text-sm sm:text-base font-bold tracking-[0.14em] uppercase hover:bg-white active:scale-[0.98] shadow-[0_0_50px_rgb(var(--accent-rgb)/0.22)] hover:shadow-[0_0_68px_rgb(var(--accent-rgb)/0.38)] focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-4 focus-visible:ring-offset-obsidian"
                 >
                   <span>WHAT WILL YOU DO TODAY?</span>
@@ -486,7 +539,12 @@ export default function App() {
                 <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => triggerChallengeSequence({ surprise: true })}
+                    onClick={(e) =>
+                      triggerChallengeSequence({
+                        surprise: true,
+                        origin: { x: e.clientX, y: e.clientY },
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.16em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
                   >
                     <Shuffle className="w-3.5 h-3.5" />
@@ -499,7 +557,12 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => triggerChallengeSequence({ dailyOfficial: true })}
+                    onClick={(e) =>
+                      triggerChallengeSequence({
+                        dailyOfficial: true,
+                        origin: { x: e.clientX, y: e.clientY },
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.16em] uppercase text-ink-muted hover:text-lime-electric transition-colors"
                   >
                     <CalendarCheck className="w-3.5 h-3.5" />
@@ -773,6 +836,7 @@ export default function App() {
                 onComplete={handleComplete}
                 onNotToday={() => triggerChallengeSequence({ surprise: false })}
                 onMakeHarder={handleMakeHarder}
+                onShrinkIt={handleShrinkIt}
                 onShare={handleShare}
                 onDareFriend={handleDareFriend}
                 onDownloadPoster={handleDownloadPoster}
@@ -851,6 +915,8 @@ export default function App() {
         onClose={() => setIsProgressOpen(false)}
         currentStreak={progress.currentStreak}
         longestStreak={progress.longestStreak}
+        graceShields={progress.graceShields}
+        shieldActive={progress.shieldActive}
         totalCompleted={progress.totalCompleted}
         history={progress.history}
         calendarDays={progress.calendarDays}
