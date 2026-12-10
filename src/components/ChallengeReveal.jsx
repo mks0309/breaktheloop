@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowUpRight,
   Check,
   Clock,
   Download,
+  Flame,
   Maximize2,
   Minimize2,
   RefreshCw,
@@ -17,6 +18,9 @@ import {
 } from 'lucide-react';
 import ComfortZoneMeter from './ComfortZoneMeter';
 import ScrambleText from './ScrambleText';
+
+const HOLD_MS = 620;
+const IGNITION_SECONDS = 120;
 
 export default function ChallengeReveal({
   activity,
@@ -34,10 +38,23 @@ export default function ChallengeReveal({
   const [reflection, setReflection] = useState('');
   const [zenMode, setZenMode] = useState(false);
 
+  // 2-Minute Ignition countdown inside Zen Focus Mode
+  const [ignitionRemaining, setIgnitionRemaining] = useState(null);
+  const [ignitionCrossed, setIgnitionCrossed] = useState(false);
+
+  // Hold-to-Commit Pact state (supports both press-and-hold & quick click)
+  const [holdPct, setHoldPct] = useState(0);
+  const holdRafRef = useRef(null);
+  const holdStartRef = useRef(0);
+  const holdLockedRef = useRef(false);
+
   useEffect(() => {
     setElapsedSec(0);
     setReflection('');
     setZenMode(false);
+    setIgnitionRemaining(null);
+    setIgnitionCrossed(false);
+    setHoldPct(0);
   }, [activity?.id]);
 
   useEffect(() => {
@@ -47,9 +64,23 @@ export default function ChallengeReveal({
     }
     const interval = setInterval(() => {
       setElapsedSec((prev) => prev + 1);
+      setIgnitionRemaining((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          setIgnitionCrossed(true);
+          return null;
+        }
+        return prev - 1;
+      });
     }, 1000);
     return () => clearInterval(interval);
   }, [isAccepted, isCompletedJustNow]);
+
+  useEffect(() => {
+    return () => {
+      if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
+    };
+  }, []);
 
   if (!activity) return null;
 
@@ -59,10 +90,46 @@ export default function ChallengeReveal({
     return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   };
 
+  const startHold = () => {
+    holdLockedRef.current = false;
+    holdStartRef.current = performance.now();
+
+    const step = (now) => {
+      const pct = Math.min(100, ((now - holdStartRef.current) / HOLD_MS) * 100);
+      setHoldPct(pct);
+      if (pct >= 100) {
+        holdLockedRef.current = true;
+        setHoldPct(0);
+        onAccept();
+        return;
+      }
+      holdRafRef.current = requestAnimationFrame(step);
+    };
+    holdRafRef.current = requestAnimationFrame(step);
+  };
+
+  const endHold = (triggerQuickClick = false) => {
+    if (holdRafRef.current) {
+      cancelAnimationFrame(holdRafRef.current);
+      holdRafRef.current = null;
+    }
+    const elapsed = performance.now() - holdStartRef.current;
+    setHoldPct(0);
+    // Keep normal quick click/tap effortless & accessible while rewarding deliberate hold
+    if (triggerQuickClick && !holdLockedRef.current && elapsed < 260) {
+      onAccept();
+    }
+  };
+
   const isMaxDifficulty = activity.difficulty === 'bold';
 
-  // Full-Screen Distraction-Free Zen Active Mission View
+  // Full-Screen Distraction-Free Zen Active Mission View (+ 2-Minute Ignition)
   if (zenMode && isAccepted && !isCompletedJustNow) {
+    const isIgniting = ignitionRemaining !== null;
+    const ignitionProgress = isIgniting
+      ? ((IGNITION_SECONDS - ignitionRemaining) / IGNITION_SECONDS) * 100
+      : 100;
+
     return (
       <motion.section
         key={`zen-${activity.id}`}
@@ -81,21 +148,51 @@ export default function ChallengeReveal({
           EXIT FOCUS
         </button>
 
-        <div className="max-w-2xl w-full space-y-8">
+        <div className="max-w-2xl w-full space-y-7">
           <div className="inline-flex items-center gap-2.5 font-mono text-[11px] tracking-[0.22em] uppercase text-lime-electric">
             <span className="w-2 h-2 rounded-full bg-lime-electric animate-pulse" />
-            ACTIVE MISSION · {activity.category}
+            {isIgniting
+              ? '2-MINUTE IGNITION — JUST CROSS THE THRESHOLD'
+              : ignitionCrossed
+                ? 'INERTIA BROKEN · KEEP GOING'
+                : `ACTIVE MISSION · ${activity.category}`}
           </div>
 
-          <div className="font-mono text-6xl sm:text-8xl font-light tracking-tight text-ink-primary tabular-nums">
-            {formatTimer(elapsedSec)}
+          {/* Giant Monospace Clock (Ignition Countdown or Open Elapsed) */}
+          <div>
+            <div className="font-mono text-6xl sm:text-8xl font-light tracking-tight text-ink-primary tabular-nums">
+              {isIgniting ? formatTimer(ignitionRemaining) : formatTimer(elapsedSec)}
+            </div>
+
+            {isIgniting && (
+              <div className="max-w-xs mx-auto mt-4 h-[2px] bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-lime-electric transition-all duration-1000 ease-linear"
+                  style={{ width: `${ignitionProgress}%` }}
+                />
+              </div>
+            )}
           </div>
 
           <p className="font-sans text-lg sm:text-2xl font-light leading-relaxed text-ink-primary/90">
             {activity.mission}
           </p>
 
-          <div className="max-w-md mx-auto pt-2">
+          {/* 2-Minute Ignition Toggle */}
+          {!isIgniting && !ignitionCrossed && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setIgnitionRemaining(IGNITION_SECONDS)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-white/15 text-ink-muted hover:text-lime-electric hover:border-lime-electric/50 font-mono text-[11px] tracking-[0.15em] uppercase transition-colors"
+              >
+                <Flame className="w-3.5 h-3.5" />
+                START 2:00 IGNITION
+              </button>
+            </div>
+          )}
+
+          <div className="max-w-md mx-auto pt-1">
             <input
               type="text"
               maxLength={180}
@@ -352,11 +449,11 @@ export default function ChallengeReveal({
                   <button
                     type="button"
                     onClick={() => setZenMode(true)}
-                    title="Enter distraction-free Zen Focus mode"
+                    title="Enter distraction-free Zen Focus & 2:00 Ignition mode"
                     className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full border border-white/15 text-ink-muted hover:text-ink-primary hover:border-white/40 font-mono text-[11px] tracking-[0.14em] uppercase transition-colors"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">ZEN</span>
+                    <span>ZEN</span>
                   </button>
 
                   <button
@@ -427,14 +524,34 @@ export default function ChallengeReveal({
             className="space-y-5"
           >
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              {/* Hold-to-Commit Pact Button (also responds to quick click/Enter) */}
               <button
                 type="button"
-                onClick={onAccept}
-                className="cta-sheen group inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-full bg-lime-electric text-obsidian font-mono text-xs sm:text-sm font-semibold tracking-[0.16em] uppercase hover:bg-white transition-all duration-200 active:scale-[0.98]"
+                onPointerDown={startHold}
+                onPointerUp={() => endHold(true)}
+                onPointerLeave={() => endHold(false)}
+                onPointerCancel={() => endHold(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onAccept();
+                  }
+                }}
+                title="Tap or hold to lock in your pact"
+                className="cta-sheen relative overflow-hidden group inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-full bg-lime-electric text-obsidian font-mono text-xs sm:text-sm font-semibold tracking-[0.16em] uppercase hover:bg-white transition-all duration-200 active:scale-[0.98]"
               >
-                <Sparkles className="w-4 h-4" />
-                <span>I&apos;M IN</span>
-                <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                {holdPct > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 bg-white/60 pointer-events-none"
+                    style={{ width: `${holdPct}%` }}
+                  />
+                )}
+                <Sparkles className="relative z-10 w-4 h-4" />
+                <span className="relative z-10">
+                  {holdPct > 12 ? 'LOCKING PACT…' : "I'M IN"}
+                </span>
+                <ArrowUpRight className="relative z-10 w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </button>
 
               <button
@@ -458,7 +575,7 @@ export default function ChallengeReveal({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <span className="hidden sm:inline font-mono text-[10px] tracking-[0.14em] uppercase text-ink-faint">
-                KEYS: [A] ACCEPT · [R] SWAP · [H] HARDER
+                HOLD OR PRESS [A] ACCEPT · [R] SWAP · [H] HARDER
               </span>
 
               <div className="flex items-center gap-5 ml-auto">

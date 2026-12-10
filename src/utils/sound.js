@@ -1,5 +1,5 @@
 /**
- * Procedural Web Audio soundscape for BREAK THE LOOP.
+ * Procedural Web Audio soundscape + subtle mobile haptics for BREAK THE LOOP.
  * Zero external audio assets — pure synthesized micro-interactions.
  */
 
@@ -16,6 +16,16 @@ function getContext() {
     audioCtx.resume().catch(() => {});
   }
   return audioCtx;
+}
+
+export function triggerHaptic(pattern = 12) {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // Ignore unsupported environments
+    }
+  }
 }
 
 export function playMicroClick(enabled = true) {
@@ -41,12 +51,12 @@ export function playMicroClick(enabled = true) {
 }
 
 export function playChaosSequence(enabled = true) {
+  triggerHaptic([10, 40, 10]);
   if (!enabled) return;
   const ctx = getContext();
   if (!ctx) return;
 
   const now = ctx.currentTime;
-  // Subtle accelerating kinetic ticks over ~1.25 seconds
   const tickTimes = [0, 0.14, 0.27, 0.39, 0.5, 0.6, 0.69, 0.77, 0.85, 0.92, 0.99, 1.05, 1.11, 1.17, 1.23];
 
   tickTimes.forEach((offset, idx) => {
@@ -71,12 +81,12 @@ export function playChaosSequence(enabled = true) {
 }
 
 export function playEmerge(enabled = true) {
+  triggerHaptic(18);
   if (!enabled) return;
   const ctx = getContext();
   if (!ctx) return;
 
   const now = ctx.currentTime;
-  // Clean studio fifth interval (D4 + A4 + F#5 shimmer)
   const freqs = [293.66, 440.0, 739.99];
   freqs.forEach((freq, idx) => {
     const osc = ctx.createOscillator();
@@ -98,6 +108,7 @@ export function playEmerge(enabled = true) {
 }
 
 export function playAccept(enabled = true) {
+  triggerHaptic([16, 30, 24]);
   if (!enabled) return;
   const ctx = getContext();
   if (!ctx) return;
@@ -123,12 +134,12 @@ export function playAccept(enabled = true) {
 }
 
 export function playComplete(enabled = true) {
+  triggerHaptic([20, 40, 20, 40, 35]);
   if (!enabled) return;
   const ctx = getContext();
   if (!ctx) return;
 
   const now = ctx.currentTime;
-  // Rewarding ascending major triad
   const notes = [392.0, 493.88, 587.33, 783.99];
   notes.forEach((freq, i) => {
     const osc = ctx.createOscillator();

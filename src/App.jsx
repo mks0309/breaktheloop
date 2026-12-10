@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CalendarCheck, Shuffle, SlidersHorizontal, Sparkles } from 'lucide-react';
 import FloatingWords from './components/FloatingWords';
 import AmbientStage from './components/AmbientStage';
+import EntranceCurtain from './components/EntranceCurtain';
 import Navbar from './components/Navbar';
 import ComfortZoneMeter from './components/ComfortZoneMeter';
 import ChallengeReveal from './components/ChallengeReveal';
@@ -13,6 +14,7 @@ import MagneticButton from './components/MagneticButton';
 import {
   CATEGORIES,
   TIME_WINDOWS,
+  getCircadianContext,
   getDailyOfficialChallenge,
   getNextDifficulty,
   pickActivity,
@@ -27,6 +29,7 @@ import {
   playMicroClick,
 } from './utils/sound';
 import { downloadStoryCard } from './utils/storyCard';
+import { downloadLoopReceipt } from './utils/loopReceipt';
 
 function getDayOfYearMeta(date = new Date()) {
   const year = date.getFullYear();
@@ -54,6 +57,7 @@ export default function App() {
   const timersRef = useRef([]);
   const dailyQuote = useMemo(() => getDailyQuote(), []);
   const yearMeta = useMemo(() => getDayOfYearMeta(), []);
+  const circadian = useMemo(() => getCircadianContext(), []);
 
   const progress = useProgress();
   const { soundEnabled, accentId } = progress;
@@ -106,7 +110,7 @@ export default function App() {
 
       const t2 = setTimeout(() => {
         setPhase('revealed');
-      }, 2300);
+      }, 2350);
 
       timersRef.current.push(t1, t2);
     },
@@ -159,6 +163,20 @@ export default function App() {
     });
   }, [currentActivity, difficulty, category, timeWindow, triggerChallengeSequence]);
 
+  const handleChallengeBlindSpot = useCallback(
+    (blindCategory) => {
+      setIsProgressOpen(false);
+      setCategory(blindCategory);
+      triggerChallengeSequence({
+        overrideCategory: blindCategory,
+        overrideDifficulty: difficulty,
+        overrideTime: timeWindow,
+        surprise: false,
+      });
+    },
+    [difficulty, timeWindow, triggerChallengeSequence]
+  );
+
   const handleShare = useCallback(async () => {
     if (!currentActivity) return;
     const shareText = `BREAK THE LOOP — Today's Challenge (${currentActivity.category} · ${currentActivity.difficulty.toUpperCase()})\n\n"${currentActivity.headline}"\n${currentActivity.mission}\n\nStop thinking. Start doing.`;
@@ -192,12 +210,19 @@ export default function App() {
       completed: completedJustNow,
       streak: progress.currentStreak,
     });
-    if (ok) {
-      showToast('Story poster PNG saved.');
-    } else {
-      showToast('Could not generate poster.');
-    }
+    showToast(ok ? 'Story poster PNG saved.' : 'Could not generate poster.');
   }, [currentActivity, completedJustNow, progress.currentStreak, showToast, soundEnabled]);
+
+  const handleDownloadReceipt = useCallback(async () => {
+    playMicroClick(soundEnabled);
+    const ok = await downloadLoopReceipt({
+      history: progress.history,
+      currentStreak: progress.currentStreak,
+      longestStreak: progress.longestStreak,
+      totalCompleted: progress.totalCompleted,
+    });
+    showToast(ok ? 'Loop Receipt PNG saved.' : 'Could not generate receipt.');
+  }, [progress.history, progress.currentStreak, progress.longestStreak, progress.totalCompleted, showToast, soundEnabled]);
 
   const isCurrentAccepted =
     Boolean(currentActivity) &&
@@ -256,13 +281,16 @@ export default function App() {
 
   return (
     <div className="relative min-h-[100dvh] bg-obsidian text-ink-primary overflow-hidden">
+      {/* 0.8s Session Entrance Curtain */}
+      <EntranceCurtain />
+
       {/* Desktop Studio Cursor */}
       <StudioCursor />
 
       {/* Signature Floating Kinetic Words Layer */}
       <FloatingWords phase={phase} />
 
-      {/* Atmospheric Vignette + Architectural Swiss Framing + Lazy Spotlight + Grain */}
+      {/* Atmospheric Vignette + Architectural Swiss Framing + 1px Year Line + Lazy Spotlight + Grain */}
       <div className="ambient-vignette" aria-hidden="true" />
       <AmbientStage />
       <div className="noise-overlay" aria-hidden="true" />
@@ -303,6 +331,17 @@ export default function App() {
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
               className="flex-1 flex flex-col items-center justify-center px-5 sm:px-14 pt-24 pb-28 text-center"
             >
+              {/* Subtle Circadian Temporal Stamp */}
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5 }}
+                className="inline-flex items-center gap-2 mb-5 font-mono text-[10px] tracking-[0.24em] uppercase text-ink-faint"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-lime-electric/80" />
+                <span>{circadian.label}</span>
+              </motion.div>
+
               {/* Masked Editorial Line-by-Line Hero Reveal */}
               <h1 className="font-display text-3xl sm:text-5xl md:text-6xl lg:text-[4.35rem] font-bold tracking-tightest leading-[1.05] max-w-4xl text-ink-primary">
                 <span className="block overflow-hidden pb-1">
@@ -514,7 +553,7 @@ export default function App() {
             </motion.section>
           )}
 
-          {/* ==================== PHASE 2: EMERGING KEYWORDS ==================== */}
+          {/* ==================== PHASE 2: CONSTELLATION KEYWORD MORPH ==================== */}
           {phase === 'emerging' && currentActivity && (
             <motion.section
               key="phase-emerging"
@@ -522,9 +561,45 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, y: -24, filter: 'blur(4px)' }}
               transition={{ duration: 0.35 }}
-              className="flex-1 flex flex-col items-center justify-center px-6 text-center pointer-events-none"
+              className="relative flex-1 flex flex-col items-center justify-center px-6 text-center pointer-events-none"
               aria-live="polite"
             >
+              {/* Animated SVG Constellation Hairline */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 600 80"
+                className="w-full max-w-2xl h-10 mb-3 overflow-visible"
+              >
+                <motion.line
+                  x1="60"
+                  y1="40"
+                  x2="540"
+                  y2="40"
+                  stroke="var(--accent)"
+                  strokeOpacity="0.4"
+                  strokeWidth="1"
+                  initial={{ pathLength: 0 }}
+                  animate={{ pathLength: 1 }}
+                  transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                />
+                {currentActivity.keywords.map((_, i) => {
+                  const total = Math.max(1, currentActivity.keywords.length - 1);
+                  const cx = 60 + (480 / total) * i;
+                  return (
+                    <motion.circle
+                      key={i}
+                      cx={cx}
+                      cy="40"
+                      r="3.5"
+                      fill="var(--accent)"
+                      initial={{ scale: 0, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ delay: i * 0.12 + 0.1, type: 'spring', stiffness: 400, damping: 20 }}
+                    />
+                  );
+                })}
+              </svg>
+
               <div className="flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-7 gap-y-3 max-w-4xl">
                 {currentActivity.keywords.map((word, idx) => (
                   <React.Fragment key={`${word}-${idx}`}>
@@ -660,6 +735,8 @@ export default function App() {
           progress.deleteCustomActivity(id);
           showToast('Custom dare removed.');
         }}
+        onChallengeBlindSpot={handleChallengeBlindSpot}
+        onDownloadReceipt={handleDownloadReceipt}
         onExportProgress={() => {
           progress.exportProgressJson();
           showToast('Progress backup downloaded.');

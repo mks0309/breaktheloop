@@ -7,6 +7,7 @@ import {
   Download,
   Flame,
   Plus,
+  Receipt,
   RotateCcw,
   Trash2,
   Trophy,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { CATEGORIES, DIFFICULTIES } from '../data/activities';
+import ComfortRadar from './ComfortRadar';
 
 const CUSTOM_CATEGORIES = CATEGORIES.filter((c) => c !== 'Random');
 
@@ -29,6 +31,8 @@ export default function ProgressDrawer({
   customActivities,
   onAddCustomActivity,
   onDeleteCustomActivity,
+  onChallengeBlindSpot,
+  onDownloadReceipt,
   onExportProgress,
   onImportProgress,
   onResetProgress,
@@ -75,7 +79,6 @@ export default function ProgressDrawer({
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -84,7 +87,6 @@ export default function ProgressDrawer({
             className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"
           />
 
-          {/* Slide-over Panel */}
           <motion.aside
             role="dialog"
             aria-modal="true"
@@ -106,14 +108,26 @@ export default function ProgressDrawer({
                 </h2>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close progress drawer"
-                className="p-2 rounded-full text-ink-muted hover:text-ink-primary hover:bg-white/[0.06] transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onDownloadReceipt}
+                  title="Download Loop Receipt (PNG)"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/[0.12] text-ink-muted hover:text-lime-electric hover:border-lime-electric/50 font-mono text-[10px] tracking-[0.14em] uppercase transition-colors"
+                >
+                  <Receipt className="w-3 h-3" />
+                  RECEIPT
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close progress drawer"
+                  className="p-2 rounded-full text-ink-muted hover:text-ink-primary hover:bg-white/[0.06] transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Scrollable Body */}
@@ -152,6 +166,9 @@ export default function ProgressDrawer({
                   </p>
                 </div>
               </div>
+
+              {/* 8-Axis Comfort-Zone Fingerprint Radar + Blind Spot */}
+              <ComfortRadar history={history} onChallengeBlindSpot={onChallengeBlindSpot} />
 
               {/* 35-Day Calendar Grid */}
               <div>

@@ -1,11 +1,20 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
+
+function getYearProgressPct(date = new Date()) {
+  const year = date.getFullYear();
+  const start = new Date(year, 0, 1);
+  const end = new Date(year + 1, 0, 1);
+  const pct = ((date - start) / (end - start)) * 100;
+  return Math.min(100, Math.max(0, pct));
+}
 
 /**
  * Architectural Swiss framing hairlines, corner registration crosshairs,
- * and a lazy ambient cursor spotlight for tactile dark-surface depth.
+ * 1px living year-progress hairline at the top edge, and a lazy ambient cursor spotlight.
  */
 export default function AmbientStage() {
   const glowRef = useRef(null);
+  const yearPct = useMemo(() => getYearProgressPct(), []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -46,6 +55,14 @@ export default function AmbientStage() {
 
   return (
     <div aria-hidden="true" className="fixed inset-0 z-[2] pointer-events-none overflow-hidden">
+      {/* 1px Living Year-Progress Hairline at top viewport edge */}
+      <div className="fixed top-0 left-0 right-0 h-[1.5px] bg-white/[0.04] z-40">
+        <div
+          className="h-full bg-lime-electric/75 shadow-[0_0_8px_rgb(var(--accent-rgb)/0.6)] transition-all duration-700"
+          style={{ width: `${yearPct.toFixed(2)}%` }}
+        />
+      </div>
+
       {/* Lazy Ambient Cursor Spotlight */}
       <div
         ref={glowRef}
